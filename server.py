@@ -415,7 +415,12 @@ def enrich_art():
         try:
             data = fetch_album_art(group[0])
         except Exception:
-            data = b""
+            # A lookup error (e.g. iTunes 403 rate-limit, seen Dec 15,
+            # 2026) is not a no-match: do not negative-cache it for
+            # 30 days, and stop the pass instead of hammering a
+            # service that is already refusing us. Next restart
+            # retries from the cache.
+            break
         if data:
             tmp = path + ".tmp"
             try:

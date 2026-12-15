@@ -38,7 +38,9 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   first by borrowing the embedded cover of a sibling track with the
   same artist+album, then by exact artist+album (or artist+title)
   lookup on iTunes Search, cached in `.art-cache/` with 30-day
-  negative caching. No confident match keeps the placeholder — a
+  negative caching (lookup errors such as an iTunes 403
+  rate-limit are never negative-cached; the pass stops and the
+  next restart retries). No confident match keeps the placeholder — a
   wrong cover is worse than none. The header shows filling progress.
 - WMA/Opus/Ogg files (which iOS Safari cannot play) are transcoded to
   MP3 on the fly with ffmpeg. Those tracks cannot seek; everything
