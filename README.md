@@ -65,6 +65,7 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   with ICO, apple-touch, and 192/512 PNG fallbacks wired into the
   page head and the manifest, which previously declared no icons).
 - Load more (v1.2.3): the button hides once every match is shown.
+- Unknown artist (v1.2.4): tracks with no artist tag say so instead of showing the folder name as if it were the artist (the Heyboer 2_0 shelf audit, Dec 15, 2026).
   Its `display:block` rule had been overriding the `hidden`
   attribute, so a two-result search still offered "Load more (2 of 2)"
   (spotted December 15, 2026).

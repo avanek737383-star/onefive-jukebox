@@ -175,7 +175,7 @@ function rowEl(t){
   meta.innerHTML='<div class="title"></div><div class="artist"></div>';
   meta.querySelector('.title').textContent=t.title||t.filename;
   meta.querySelector('.artist').textContent=
-    [t.artist, t.folder].filter(Boolean).join(' · ');
+    [t.artist||'Unknown artist', t.folder].filter(Boolean).join(' · ');
   const dur=document.createElement('span'); dur.className='dur'; dur.textContent=fmt(t.duration);
   const heart=document.createElement('button');
   heart.className='heart'+(favs.has(t.id)?' on':''); heart.textContent='♥';
@@ -235,7 +235,7 @@ function playTrack(t){
   audio.src='api/stream/'+t.id;
   audio.play().catch(()=>toast('Tap play to start'));
   $('nowTitle').textContent=t.title||t.filename;
-  $('nowArtist').textContent=[t.artist,t.album||t.folder].filter(Boolean).join(' · ');
+  $('nowArtist').textContent=[t.artist||'Unknown artist',t.album||t.folder].filter(Boolean).join(' · ');
   $('nowArt').src=t.art?('api/art/'+t.id):'';
   $('nowArt').style.visibility=t.art?'visible':'hidden';
   document.querySelectorAll('.row').forEach(r=>
