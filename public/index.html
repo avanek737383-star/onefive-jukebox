@@ -137,8 +137,10 @@ async function loadStats(){
     let txt = s.total.toLocaleString() + ' songs · ' + s.folders + ' folders · streamed from ONEFIVE';
     if (!s.index_done && s.index_total)
       txt += ' · reading tags ' + Math.round(100*s.indexed/s.index_total) + '%';
+    else if (!s.art_enrich_done && s.art_queued)
+      txt += ' · filling album art ' + s.art_checked + '/' + s.art_queued;
     $('stats').textContent = txt;
-    if (!s.index_done) setTimeout(loadStats, 8000);
+    if (!s.index_done || !s.art_enrich_done) setTimeout(loadStats, 8000);
   } catch(e){ $('stats').textContent = 'Library unreachable — is ONEFIVE mounted on the NUC?'; }
 }
 async function loadChips(){

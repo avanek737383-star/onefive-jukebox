@@ -32,6 +32,14 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   `.art-cache/`; no confident match means the embedded art shows as
   before. Ordinary tracks are untouched, including Various Artists
   compilations where the artist tag is the performer.
+- Missing album art (v1.2.0): 1,827 of 5,233 tracks had no embedded
+  cover (found December 15, 2026, mostly the Z10 and VGM shelves).
+  The jukebox fills them in the background without touching the files:
+  first by borrowing the embedded cover of a sibling track with the
+  same artist+album, then by exact artist+album (or artist+title)
+  lookup on iTunes Search, cached in `.art-cache/` with 30-day
+  negative caching. No confident match keeps the placeholder — a
+  wrong cover is worse than none. The header shows filling progress.
 - WMA/Opus/Ogg files (which iOS Safari cannot play) are transcoded to
   MP3 on the fly with ffmpeg. Those tracks cannot seek; everything
   else (MP3/M4A/FLAC/WAV) streams natively.

@@ -46,7 +46,8 @@ TRACKS = {}          # id -> track dict
 ORDER = []           # ids sorted by folder/path
 FOLDERS = {}         # top folder -> count
 INDEX_STATE = {"indexed": 0, "total": 0, "done": False, "started": None}
-ENRICH_STATE = {"checked": 0, "fetched": 0, "done": False}
+ENRICH_STATE = {"checked": 0, "fetched": 0, "borrowed": 0,
+                "queued": 0, "missing": 0, "done": False}
 LOCK = threading.Lock()
 
 # Some shelves were tagged as compilations: the artist tag holds a
@@ -82,7 +83,19 @@ def norm_text(text):
 
 def norm_album(text):
     norm = norm_text(text)
+    norm = re.sub(r"\s+disc\s*\d+$", "", norm)
     return re.sub(r"\s+(ep|single)$", "", norm)
+
+
+def primary_artist(artist):
+    """Artist without featured guests, for artwork matching."""
+    return re.split(r"\s+(?:feat\.?|ft\.?|featuring|with)\s+",
+                    artist or "", flags=re.IGNORECASE)[0].strip()
+
+
+def artist_matches(result_artist, artist):
+    want = {norm_text(artist), norm_text(primary_artist(artist))}
+    return norm_text(result_artist) in want
 
 
 def track_id(rel):
@@ -125,6 +138,7 @@ def scan_library():
                 "title": title, "artist": artist, "album": "",
                 "album_artist": "", "generic_artist": False,
                 "genre": folder, "duration": None, "art": False,
+                "embedded_art": False, "art_from": "",
                 "indexed": False,
             }
             folders[folder] = folders.get(folder, 0) + 1
@@ -222,11 +236,45 @@ def cache_usable(cached, track):
 def enriched_art_path(track):
     artist = track.get("album_artist") or track.get("artist", "")
     album = track.get("album", "")
-    if not artist or not album:
+    if not artist:
         return None
-    key = hashlib.sha1(
-        f"{norm_text(artist)}|{norm_album(album)}".encode()).hexdigest()[:20]
+    if album:
+        ident = f"{norm_text(primary_artist(artist))}|{norm_album(album)}"
+        # Album keys predating primary-artist normalization used the full
+        # artist string; for non-featured artists they are identical.
+        if primary_artist(artist) == artist:
+            ident = f"{norm_text(artist)}|{norm_album(album)}"
+    elif track.get("title"):
+        ident = f"song|{norm_text(primary_artist(artist))}|{norm_text(track['title'])}"
+    else:
+        return None
+    key = hashlib.sha1(ident.encode()).hexdigest()[:20]
     return os.path.join(ART_CACHE_DIR, key + ".jpg")
+
+
+def apply_borrowed_art(tracks):
+    """Tracks missing art borrow the embedded cover of a sibling track
+    with the same artist+album (another copy of the album in the
+    library often has it). Files are never touched. Returns count."""
+    donors = {}
+    for t in tracks:
+        if t.get("embedded_art") and not t.get("generic_artist") \
+                and t.get("artist") and t.get("album"):
+            key = (norm_text(primary_artist(t["artist"])),
+                   norm_album(t["album"]))
+            donors.setdefault(key, t["id"])
+    borrowed = 0
+    for t in tracks:
+        if t.get("art") or t.get("generic_artist") \
+                or not t.get("artist") or not t.get("album"):
+            continue
+        donor = donors.get((norm_text(primary_artist(t["artist"])),
+                            norm_album(t["album"])))
+        if donor and donor != t["id"]:
+            t["art"] = True
+            t["art_from"] = donor
+            borrowed += 1
+    return borrowed
 
 
 def has_enriched_art(track):
@@ -238,7 +286,7 @@ def choose_artwork(results, artist, album="", title=""):
     """Pick artwork only on an exact normalized artist match plus an
     exact album (or, for song results, exact title) match."""
     for result in results:
-        if norm_text(result.get("artistName", "")) != norm_text(artist):
+        if not artist_matches(result.get("artistName", ""), artist):
             continue
         if album and norm_album(result.get("collectionName", "")) != norm_album(album):
             continue
@@ -255,7 +303,7 @@ def _itunes_search(term, entity):
         {"term": term, "entity": entity, "limit": 10})
     req = urllib.request.Request(
         f"https://itunes.apple.com/search?{query}",
-        headers={"User-Agent": "ONEFIVEJukebox/1.1"})
+        headers={"User-Agent": "ONEFIVEJukebox/1.2"})
     with urllib.request.urlopen(req, timeout=15) as resp:
         return json.load(resp).get("results", [])
 
@@ -263,7 +311,8 @@ def _itunes_search(term, entity):
 def fetch_album_art(track):
     """Real cover art for a playlist-stamped track, or b'' if no
     confident match. Album lookup first, then exact song lookup."""
-    artist = track.get("album_artist") or track.get("artist", "")
+    artist = primary_artist(track.get("album_artist")
+                            or track.get("artist", ""))
     album = track.get("album", "")
     url = ""
     if artist and album:
@@ -278,39 +327,42 @@ def fetch_album_art(track):
     if not url:
         return b""
     req = urllib.request.Request(
-        url, headers={"User-Agent": "ONEFIVEJukebox/1.1"})
+        url, headers={"User-Agent": "ONEFIVEJukebox/1.2"})
     with urllib.request.urlopen(req, timeout=15) as resp:
         data = resp.read()
     return data if data[:3] == b"\xff\xd8\xff" else b""
 
 
 def enrich_art():
-    """Background: fetch real album art for generic-artist tracks whose
-    embedded art is a stamped playlist image (or missing). Cached on
-    disk beside the server; the music files are never touched."""
+    """Background album-art filler. Order: (1) borrow a sibling track's
+    embedded cover for the same artist+album, (2) exact artist+album
+    (or artist+title) lookup on iTunes Search, cached in .art-cache/.
+    Covers generic-artist tracks (stamped playlist art) and every track
+    with no embedded art. Music files are never touched; no confident
+    match means the placeholder stays. Negative results are remembered
+    for 30 days so restarts do not re-hammer the lookup service."""
     try:
         os.makedirs(ART_CACHE_DIR, exist_ok=True)
     except OSError:
         ENRICH_STATE["done"] = True
         return
     with LOCK:
-        tracks = [TRACKS[i] for i in ORDER
-                  if TRACKS[i].get("generic_artist")]
-    seen = {}
+        tracks = [TRACKS[i] for i in ORDER]
+    ENRICH_STATE["borrowed"] = apply_borrowed_art(tracks)
+    queue = {}   # cache path -> [tracks sharing it]
     for track in tracks:
+        if not track.get("generic_artist") and track.get("art"):
+            continue
         path = enriched_art_path(track)
-        if not path:
-            continue
-        if path in seen:
-            if seen[path]:
-                with LOCK:
-                    track["art"] = True
-            continue
-        seen[path] = os.path.isfile(path)
+        if path:
+            queue.setdefault(path, []).append(track)
+    ENRICH_STATE["queued"] = len(queue)
+    for path, group in queue.items():
         ENRICH_STATE["checked"] += 1
-        if seen[path]:
+        if os.path.isfile(path):
             with LOCK:
-                track["art"] = True
+                for track in group:
+                    track["art"] = True
             continue
         miss = path + ".miss"
         try:
@@ -319,7 +371,7 @@ def enrich_art():
         except OSError:
             pass
         try:
-            data = fetch_album_art(track)
+            data = fetch_album_art(group[0])
         except Exception:
             data = b""
         if data:
@@ -328,10 +380,10 @@ def enrich_art():
                 with open(tmp, "wb") as fh:
                     fh.write(data)
                 os.replace(tmp, path)
-                seen[path] = True
                 ENRICH_STATE["fetched"] += 1
                 with LOCK:
-                    track["art"] = True
+                    for track in group:
+                        track["art"] = True
             except OSError:
                 pass
         else:
@@ -340,9 +392,11 @@ def enrich_art():
                     fh.write(str(int(time.time())))
             except OSError:
                 pass
-        time.sleep(0.35)
+        time.sleep(1.0)   # stay polite with the lookup service
+    with LOCK:
+        ENRICH_STATE["missing"] = sum(
+            1 for t in TRACKS.values() if not t.get("art"))
     ENRICH_STATE["done"] = True
-
 
 def indexer():
     cache = load_cache()
@@ -373,6 +427,7 @@ def indexer():
                 if meta.get(key):
                     track[key] = meta[key]
             track["generic_artist"] = bool(meta.get("generic_artist"))
+            track["embedded_art"] = bool(meta.get("art"))
             if meta.get("tag_genre"):
                 track["tag_genre"] = meta["tag_genre"]
             if has_enriched_art(track):
@@ -409,8 +464,31 @@ def filtered(q, folder):
     return out
 
 
+def embedded_art(track):
+    """(data, mime) of a track's embedded cover, or (None, jpeg)."""
+    try:
+        from mutagen import File as MutagenFile
+        audio = MutagenFile(track["path"])
+        if audio is not None:
+            if getattr(audio, "pictures", None):
+                pic = audio.pictures[0]
+                return pic.data, pic.mime or "image/jpeg"
+            if audio.tags:
+                for key, val in audio.tags.items():
+                    if key.startswith("APIC"):
+                        return val.data, val.mime or "image/jpeg"
+                    if key == "covr" and val:
+                        data = bytes(val[0])
+                        mime = ("image/png" if data[:4] == b"\x89PNG"
+                                else "image/jpeg")
+                        return data, mime
+    except Exception:
+        pass
+    return None, "image/jpeg"
+
+
 class Handler(BaseHTTPRequestHandler):
-    server_version = "ONEFIVEJukebox/1.1"
+    server_version = "ONEFIVEJukebox/1.2"
     protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt, *args):
@@ -471,6 +549,10 @@ class Handler(BaseHTTPRequestHandler):
                     "index_total": INDEX_STATE["total"],
                     "index_done": INDEX_STATE["done"],
                     "art_enriched": ENRICH_STATE["fetched"],
+                    "art_borrowed": ENRICH_STATE["borrowed"],
+                    "art_checked": ENRICH_STATE["checked"],
+                    "art_queued": ENRICH_STATE["queued"],
+                    "art_missing": ENRICH_STATE["missing"],
                     "art_enrich_done": ENRICH_STATE["done"],
                     "root_present": os.path.isdir(ROOT),
                 })
@@ -591,25 +673,10 @@ class Handler(BaseHTTPRequestHandler):
         if enriched and os.path.isfile(enriched):
             return self.send_file(enriched, "image/jpeg",
                                   cache="private, max-age=86400")
-        data, mime = None, "image/jpeg"
-        try:
-            from mutagen import File as MutagenFile
-            audio = MutagenFile(track["path"])
-            if audio is not None:
-                if getattr(audio, "pictures", None):
-                    pic = audio.pictures[0]
-                    data, mime = pic.data, pic.mime or mime
-                elif audio.tags:
-                    for key, val in audio.tags.items():
-                        if key.startswith("APIC"):
-                            data, mime = val.data, val.mime or mime
-                            break
-                        if key == "covr" and val:
-                            data = bytes(val[0])
-                            mime = "image/png" if data[:4] == b"\x89PNG" else "image/jpeg"
-                            break
-        except Exception:
-            pass
+        source = track
+        if track.get("art_from") and track["art_from"] in TRACKS:
+            source = TRACKS[track["art_from"]]
+        data, mime = embedded_art(source)
         if not data:
             return self.send_json({"error": "no art"}, 404)
         self.send_response(200)
@@ -619,7 +686,6 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(data)
-
 
 def main():
     global TRACKS, ORDER, FOLDERS

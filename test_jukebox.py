@@ -138,6 +138,48 @@ class JukeboxTest(unittest.TestCase):
             server.choose_artwork(ep, "Kutless", album="This is Christmas"),
             "https://z/600x600bb.jpg")
 
+    def test_apply_borrowed_art(self):
+        tracks = [
+            {"id": "a", "artist": "Taylor Swift", "album": "Red",
+             "art": True, "embedded_art": True, "generic_artist": False},
+            {"id": "b", "artist": "Taylor Swift Feat. Ed Sheeran",
+             "album": "Red [Disc 2]", "art": False,
+             "embedded_art": False, "generic_artist": False},
+            {"id": "c", "artist": "Taylor Swift", "album": "1989",
+             "art": False, "embedded_art": False,
+             "generic_artist": False},
+            {"id": "d", "artist": "Pentatonix", "album": "PTXmas",
+             "art": True, "embedded_art": True, "generic_artist": True},
+            {"id": "e", "artist": "Pentatonix", "album": "PTXmas",
+             "art": False, "embedded_art": False,
+             "generic_artist": False},
+        ]
+        # b borrows from a (feat. stripped, disc suffix ignored);
+        # c has no donor album; e must not borrow stamped generic art.
+        self.assertEqual(server.apply_borrowed_art(tracks), 1)
+        self.assertTrue(tracks[1]["art"])
+        self.assertEqual(tracks[1]["art_from"], "a")
+        self.assertFalse(tracks[2]["art"])
+        self.assertFalse(tracks[4]["art"])
+
+    def test_enriched_path_song_fallback_and_feat_match(self):
+        by_album = server.enriched_art_path(
+            {"artist": "Adele", "album_artist": "", "album": "25",
+             "title": "Hello"})
+        by_song = server.enriched_art_path(
+            {"artist": "Adele", "album_artist": "", "album": "",
+             "title": "Hello"})
+        self.assertTrue(by_album.endswith(".jpg"))
+        self.assertTrue(by_song.endswith(".jpg"))
+        self.assertNotEqual(by_album, by_song)
+        self.assertIsNone(server.enriched_art_path(
+            {"artist": "", "album_artist": "", "album": "25",
+             "title": "Hello"}))
+        self.assertTrue(server.artist_matches(
+            "Taylor Swift", "Taylor Swift Feat. Ed Sheeran"))
+        self.assertFalse(server.artist_matches(
+            "Ed Sheeran", "Taylor Swift Feat. Ed Sheeran"))
+
     def test_stats_and_tracks_and_search(self):
         status, _, body = self.get("/api/stats")
         self.assertEqual(status, 200)
