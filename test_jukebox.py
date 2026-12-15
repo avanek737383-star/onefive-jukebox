@@ -239,6 +239,11 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"ONEFIVE Jukebox", body)
         self.assertIn(b'rel="icon" href="favicon.svg', body)
         self.assertIn(b'rel="apple-touch-icon"', body)
+        # Load-more button must actually hide when the list is exhausted:
+        # its display:block rule needs a [hidden] override, and the JS
+        # must toggle hidden from offset vs total.
+        self.assertIn(b"#more[hidden]", body)
+        self.assertIn(b"$('more').hidden = offset >= total", body)
 
     def test_favicon_and_manifest_icons(self):
         for path, ctype in (("/favicon.svg", "image/svg+xml"),

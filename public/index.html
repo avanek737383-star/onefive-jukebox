@@ -47,6 +47,9 @@
   .heart.on { color:#ff5da2; }
   #more { display:block; margin:14px auto; padding:12px 22px; border-radius:999px;
     border:1px solid #372d57; background:#1e1833; color:#f2eefc; }
+  /* display:block above would override the hidden attribute (UA display:none),
+     leaving "Load more (2 of 2)" on screen with nothing left to load. */
+  #more[hidden] { display:none; }
   .empty { text-align:center; color:#b9aede; padding:36px 20px; }
   #player { position:fixed; left:0; right:0; bottom:0; background:rgba(24,18,44,.97);
     border-top:1px solid #372d57; padding:10px 16px calc(10px + env(safe-area-inset-bottom));

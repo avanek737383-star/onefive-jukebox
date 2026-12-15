@@ -62,6 +62,10 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   music note on the UI's dark background (`public/favicon.svg`,
   with ICO, apple-touch, and 192/512 PNG fallbacks wired into the
   page head and the manifest, which previously declared no icons).
+- Load more (v1.2.3): the button hides once every match is shown.
+  Its `display:block` rule had been overriding the `hidden`
+  attribute, so a two-result search still offered "Load more (2 of 2)"
+  (spotted December 15, 2026).
 - No wake-lock or fullscreen controls of its own — the Service
   Launcher's master Awake toggle covers it, per fleet convention.
 
