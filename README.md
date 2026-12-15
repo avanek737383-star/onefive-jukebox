@@ -66,6 +66,12 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   page head and the manifest, which previously declared no icons).
 - Load more (v1.2.3): the button hides once every match is shown.
 - Unknown artist (v1.2.4): tracks with no artist tag say so instead of showing the folder name as if it were the artist (the Heyboer 2_0 shelf audit, Dec 15, 2026).
+- Grandparents shelf (v1.2.5): 121 of 180 GGP tracks carried
+  artist "GaGP" and one flag cover, with no album-artist to
+  resolve from; display artist now resolves from a curated
+  album map (Bookends = Simon & Garfunkel, Greatest Hits split
+  Doors/Doobie Brothers by title, etc.) and real cover art is
+  fetched by exact lookup. Files untouched.
   Its `display:block` rule had been overriding the `hidden`
   attribute, so a two-result search still offered "Load more (2 of 2)"
   (spotted December 15, 2026).

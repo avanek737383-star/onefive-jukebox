@@ -86,6 +86,30 @@ class JukeboxTest(unittest.TestCase):
         self.assertEqual(
             server.resolve_artist("StudyMusic3", "StudyMusic2"),
             ("StudyMusic3", False))
+        # Grandparents shelf: GaGP stamp, no album-artist survived;
+        # artist resolves from the curated album map, with the
+        # ambiguous "Greatest Hits" split Doors vs Doobie by title.
+        self.assertEqual(
+            server.resolve_artist("GaGP", "", album="Bookends",
+                                  title="America"),
+            ("Simon & Garfunkel", True))
+        self.assertEqual(
+            server.resolve_artist("GaGP", "", album="Greatest Hits",
+                                  title="Light My Fire"),
+            ("The Doors", True))
+        self.assertEqual(
+            server.resolve_artist("GaGP", "", album="Greatest Hits",
+                                  title="Black Water"),
+            ("The Doobie Brothers", True))
+        self.assertEqual(
+            server.resolve_artist("GaGP", "",
+                                  album="Beatles White Album [Disc 2]",
+                                  title="Birthday"),
+            ("The Beatles", True))
+        self.assertEqual(
+            server.resolve_artist("GaGP", "", album="No Such Album",
+                                  title="Whatever"),
+            ("GaGP", False))
 
     def test_all_comment_values(self):
         tags = {"\xa9cmt": ["fre:ac - free audio converter",
@@ -127,6 +151,9 @@ class JukeboxTest(unittest.TestCase):
         self.assertFalse(server.cache_usable(old_study, track))
         self.assertTrue(server.cache_usable(old_normal, track))
         self.assertTrue(server.cache_usable(new_generic, track))
+        gagp_cached = {"mtime": 5, "size": 10,
+                       "meta": {"artist": "GaGP", "v": 2}}
+        self.assertFalse(server.cache_usable(gagp_cached, track))
         self.assertFalse(server.cache_usable(old_normal,
                                              {"mtime": 6, "size": 10}))
 

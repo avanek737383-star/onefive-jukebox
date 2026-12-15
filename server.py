@@ -68,7 +68,34 @@ LOCK = threading.Lock()
 # rewritten; the jukebox resolves the display artist from album-artist
 # for those tracks and caches real album art fetched by album lookup.
 GENERIC_ARTIST_RE = re.compile(
-    r"(\bmix\s*$|^studymusic\d*$|^nonstudymusicai$)", re.IGNORECASE)
+    r"(\bmix\s*$|^studymusic\d*$|^nonstudymusicai$|^gagp$)",
+    re.IGNORECASE)
+
+# The grandparents shelf (Z2. GGP - Songz) is the same stamp pattern
+# with one twist: 121 of its 180 tracks carry artist "GaGP" and the
+# same flag cover, and unlike Christmas/Study the true artist did
+# NOT survive in album-artist (empty on all 121). The album tag did
+# survive, and each stamped album is a single-artist album, so the
+# display artist is resolved from a curated album map verified
+# against the shelf tracklists Dec 15, 2026. "Greatest Hits" is the
+# one ambiguous album (Doors and Doobie Brothers tracks interleaved),
+# split by title. Files are never rewritten.
+GGP_ALBUM_ARTISTS = {
+    "bookends": "Simon & Garfunkel",
+    "live at carnegie hall": "Bill Withers",
+    "beatles white album": "The Beatles",
+    "home sweet home": "Alisa Jones",
+    "an evening with george shearing and mel torme":
+        "George Shearing & Mel Torm\u00e9",
+    "songs you know by heart": "Jimmy Buffett",
+    "essentials": "Dr. John",
+}
+GGP_DOORS_TITLES = {
+    "hello i love you", "light my fire", "people are strange",
+    "love me two times", "riders on the storm", "break on through",
+    "roadhouse blues live", "touch me", "l a woman", "love her madly",
+    "the ghost song", "the end",
+}
 NON_ARTISTS = {"various artists", "various", "unknown artist", "[unknown]"}
 
 
@@ -76,8 +103,16 @@ def is_generic_artist(artist):
     return bool(artist and GENERIC_ARTIST_RE.search(artist.strip()))
 
 
-def resolve_artist(artist, album_artist):
+def resolve_artist(artist, album_artist, album="", title=""):
     """Return (display_artist, was_generic_playlist_label)."""
+    if artist and artist.strip().lower() == "gagp":
+        album_key = norm_album(album)
+        if album_key == "greatest hits":
+            mapped = ("The Doors" if norm_text(title) in GGP_DOORS_TITLES
+                      else "The Doobie Brothers")
+            return mapped, True
+        if album_key in GGP_ALBUM_ARTISTS:
+            return GGP_ALBUM_ARTISTS[album_key], True
     if (is_generic_artist(artist) and album_artist
             and not is_generic_artist(album_artist)
             and album_artist.strip().lower() not in NON_ARTISTS):
@@ -236,15 +271,17 @@ def read_tags(track):
                 and album_artist.strip().lower() == "suno ai"
                 and "original genre:" in comment.lower()):
             album_artist = _first(tags, ["TCOM", "\xa9wrt", "composer"])
+        album = _first(tags, ["TALB", "\xa9alb", "album", "ALBUM"])
         if artist:
-            meta["artist"], generic = resolve_artist(artist, album_artist)
+            meta["artist"], generic = resolve_artist(
+                artist, album_artist, album=album,
+                title=meta.get("title", ""))
             if generic or is_generic_artist(artist):
                 meta["generic_artist"] = True
         elif album_artist:
             meta["artist"] = album_artist
         if album_artist:
             meta["album_artist"] = album_artist
-        album = _first(tags, ["TALB", "\xa9alb", "album", "ALBUM"])
         # A generic playlist label in the album tag is not an album;
         # dropping it keys artwork lookup by song instead of grouping
         # every track by one artist under the label.
@@ -272,7 +309,10 @@ def cache_usable(cached, track):
             or cached.get("size") != track["size"]:
         return False
     meta = cached.get("meta", {})
-    return meta.get("v", 1) >= 2 or not is_generic_artist(meta.get("artist", ""))
+    # A cached generic label (incl. GaGP, added Dec 15, 2026) means
+    # the entry predates its resolver; re-read those files. Resolved
+    # entries cache the real artist, so they stay usable.
+    return not is_generic_artist(meta.get("artist", ""))
 
 
 def enriched_art_path(track):
