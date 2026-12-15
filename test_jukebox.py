@@ -279,8 +279,15 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"recoverStall", body)
         self.assertIn(b"playbackState", body)
         self.assertIn(b"wantPlaying", body)
-        # Centered header (v1.2.7): title and stats line centered.
-        self.assertIn(b"header { padding: 16px 16px 8px; text-align:center; }", body)
+        # Compact header (v1.2.8): short title shares the launcher
+        # Awake/X line (safe-area + 10px, 52px, right ~218px reserved),
+        # stats centered underneath, no 76px embedded body offset
+        # pushing the title under the floating controls.
+        self.assertIn("🎧 Jukebox".encode(), body)
+        self.assertIn(b"html.embedded h1", body)
+        self.assertIn(b"max-width:calc(100% - 218px)", body)
+        self.assertIn(b"min-height:52px", body)
+        self.assertNotIn(b"html.embedded body { padding-top: 76px; }", body)
         # Folder dropdown (v1.2.7): replaces the top Shuffle button
         # and scrolling chips; All/Favorites first, folders A-Z.
         self.assertIn(b'id="folderSelect"', body)

@@ -96,6 +96,12 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 - Centered header (v1.2.7): the ONEFIVE Jukebox title and the
   songs/folders stats line under it are centered (Andrew's ask,
   Dec 15, 2026).
+- Compact header (v1.2.8): the title is just "🎧 Jukebox" and shares
+  the Service Launcher Awake/X line on the left (safe-area + 10px,
+  52px tall, right ~218px reserved for the floating controls), with
+  the songs/folders stats centered underneath. Fixes the title
+  hiding under the Awake pill and gives the song list the reclaimed
+  row (Andrew, Dec 15, 2026).
 - No wake-lock or fullscreen controls of its own — the Service
   Launcher's master Awake toggle covers it, per fleet convention.
 
