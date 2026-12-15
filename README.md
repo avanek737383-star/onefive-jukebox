@@ -1,0 +1,37 @@
+# ONEFIVE Jukebox
+
+Stream Andrew's own music library from ONEFIVE to his phone over
+Tailscale — no more copying every file to the phone by hand.
+
+Built December 15, 2026, after Andrew pointed at the idea in the
+Service Launcher brainstorm: his 5,000+ song library already lives on
+ONEFIVE (the NUC's `/media/onefive` drive, shared to the Mac), and the
+folder-to-Genre tagging done December 13 means the top folders are
+meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
+
+## How it works
+
+- Files are served **in place** from
+  `/media/onefive/00. All Music Playlists Revamped LOCAL` — nothing is
+  copied, moved, or modified. Quarantine folders (broken MP3s and
+  duplicate originals) are excluded.
+- HTTP Range streaming, so iOS Safari can seek and resume.
+- Tag metadata (title/artist/album/duration/cover art) is read with
+  mutagen in a background indexer and cached in `.index-cache.json`.
+  A full tag scan on exFAT takes minutes, so the library is browsable
+  by filename/folder immediately and enriches as indexing progresses;
+  the header shows honest indexing progress.
+- WMA/Opus/Ogg files (which iOS Safari cannot play) are transcoded to
+  MP3 on the fly with ffmpeg. Those tracks cannot seek; everything
+  else (MP3/M4A/FLAC/WAV) streams natively.
+- Phone-first UI: search, folder shelves, shuffle-all, favorites and
+  recently-played (localStorage), sleep timer, repeat modes, and
+  Media Session metadata/handlers so lock-screen controls work.
+  Installable to the Home Screen (standalone manifest) for background
+  playback outside the Service Launcher viewer.
+- No wake-lock or fullscreen controls of its own — the Service
+  Launcher's master Awake toggle covers it, per fleet convention.
+
+Tailnet-only: NUC OpenRC service `onefive-jukebox`, local
+127.0.0.1:8116, Tailscale Serve :8475. Never Funnel-exposed — this is
+Andrew's personal library, for Andrew's devices only.

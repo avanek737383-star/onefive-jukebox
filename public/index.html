@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14101f">
+<title>ONEFIVE Jukebox</title>
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; padding:0; background:#14101f; color:#f2eefc;
+    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  body { padding-bottom: 196px; }
+  html.embedded body { padding-top: 76px; }
+  header { padding: 16px 16px 8px; }
+  h1 { margin:0; font-size:26px; letter-spacing:.2px; }
+  .sub { color:#b9aede; font-size:13px; margin-top:4px; min-height:16px; }
+  .bar { display:flex; gap:8px; padding:10px 16px 4px; }
+  input[type=search] { flex:1; font-size:16px; padding:12px 14px; border-radius:14px;
+    border:1px solid #372d57; background:#1e1833; color:#f2eefc; outline:none; }
+  button { font:inherit; cursor:pointer; }
+  .bigbtn { padding:12px 16px; border-radius:14px; border:0; font-weight:700;
+    background:linear-gradient(135deg,#7c4dff,#ff5da2); color:#fff; }
+  .chips { display:flex; gap:8px; overflow-x:auto; padding:10px 16px;
+    scrollbar-width:none; }
+  .chips::-webkit-scrollbar { display:none; }
+  .chip { flex:0 0 auto; padding:8px 13px; border-radius:999px; border:1px solid #372d57;
+    background:#1e1833; color:#d9d2f5; font-size:13px; }
+  .chip.on { background:#7c4dff; border-color:#7c4dff; color:#fff; font-weight:700; }
+  .chip .n { opacity:.65; font-size:11px; }
+  #list { padding: 2px 8px; }
+  .row { display:flex; align-items:center; gap:12px; width:100%; text-align:left;
+    padding:10px 10px; border:0; border-bottom:1px solid #241d40; background:none; color:inherit; }
+  .row.playing { background:#251b47; border-radius:14px; }
+  .thumb { width:46px; height:46px; border-radius:10px; flex:0 0 46px; object-fit:cover;
+    background:linear-gradient(135deg,#372d57,#5a3fae); display:flex; align-items:center;
+    justify-content:center; font-size:20px; overflow:hidden; }
+  .thumb img { width:100%; height:100%; object-fit:cover; }
+  .meta { flex:1; min-width:0; }
+  .title { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .artist { color:#b9aede; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dur { color:#8d81b8; font-size:12px; }
+  .heart { background:none; border:0; font-size:19px; padding:8px; color:#5d5190; }
+  .heart.on { color:#ff5da2; }
+  #more { display:block; margin:14px auto; padding:12px 22px; border-radius:999px;
+    border:1px solid #372d57; background:#1e1833; color:#f2eefc; }
+  .empty { text-align:center; color:#b9aede; padding:36px 20px; }
+  #player { position:fixed; left:0; right:0; bottom:0; background:rgba(24,18,44,.97);
+    border-top:1px solid #372d57; padding:10px 16px calc(10px + env(safe-area-inset-bottom));
+    backdrop-filter: blur(12px); }
+  #now { display:flex; align-items:center; gap:12px; }
+  #nowArt { width:52px; height:52px; border-radius:11px; object-fit:cover;
+    background:linear-gradient(135deg,#372d57,#5a3fae); }
+  #nowMeta { flex:1; min-width:0; }
+  #nowTitle { font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #nowArtist { color:#b9aede; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #seekRow { display:flex; align-items:center; gap:10px; margin-top:8px; font-size:12px; color:#b9aede; }
+  #seek { flex:1; accent-color:#ff5da2; }
+  #controls { display:flex; align-items:center; justify-content:center; gap:14px; margin-top:6px; }
+  .ctl { background:none; border:0; color:#d9d2f5; font-size:20px; padding:8px 10px; border-radius:12px; }
+  .ctl.on { color:#ff5da2; }
+  #playBtn { width:58px; height:58px; border-radius:50%; border:0; font-size:24px; color:#fff;
+    background:linear-gradient(135deg,#7c4dff,#ff5da2); }
+  #sleep { background:#1e1833; color:#d9d2f5; border:1px solid #372d57; border-radius:10px;
+    padding:7px; font-size:12px; }
+  #toast { position:fixed; left:50%; bottom:212px; transform:translateX(-50%);
+    background:#2c2154; color:#fff; padding:10px 16px; border-radius:999px; font-size:13px;
+    opacity:0; pointer-events:none; transition:opacity .25s; max-width:90vw; text-align:center; }
+  #toast.show { opacity:1; }
+  #loading { position:fixed; inset:0; background:#14101f; z-index:50; display:flex;
+    flex-direction:column; align-items:center; justify-content:center; gap:14px; }
+  #loading .pct { font-size:44px; font-weight:800; }
+  #loadBarWrap { width:70vw; max-width:340px; height:8px; border-radius:99px; background:#2c2154; }
+  #loadBar { height:100%; width:0%; border-radius:99px; background:linear-gradient(90deg,#7c4dff,#ff5da2); }
+</style>
+</head>
+<body>
+<div id="loading"><div style="font-size:54px">🎧</div><div>Loading your library…</div>
+  <div class="pct" id="loadPct">0%</div>
+  <div id="loadBarWrap"><div id="loadBar"></div></div></div>
+
+<header>
+  <h1>🎧 ONEFIVE Jukebox</h1>
+  <div class="sub" id="stats">Your library, streamed from home. No copying files to your phone.</div>
+</header>
+
+<div class="bar">
+  <input type="search" id="search" placeholder="Search title, artist, folder…" autocomplete="off">
+  <button class="bigbtn" id="shuffleAll">🔀 Shuffle</button>
+</div>
+<div class="chips" id="chips"></div>
+<div id="list"></div>
+<button id="more" hidden>Load more</button>
+<div class="empty" id="empty" hidden>Nothing matches. Try a different search or folder.</div>
+
+<div id="player">
+  <div id="now">
+    <img id="nowArt" alt="">
+    <div id="nowMeta"><div id="nowTitle">Pick a song</div>
+      <div id="nowArtist">Tap any track, or hit Shuffle</div></div>
+    <select id="sleep" title="Sleep timer">
+      <option value="0">Sleep: off</option><option value="15">15 min</option>
+      <option value="30">30 min</option><option value="60">60 min</option>
+    </select>
+  </div>
+  <div id="seekRow"><span id="cur">0:00</span>
+    <input type="range" id="seek" min="0" max="1000" value="0">
+    <span id="dur">0:00</span></div>
+  <div id="controls">
+    <button class="ctl" id="shuffleBtn" title="Shuffle">🔀</button>
+    <button class="ctl" id="prevBtn" title="Previous">⏮</button>
+    <button id="playBtn" title="Play/Pause">▶</button>
+    <button class="ctl" id="nextBtn" title="Next">⏭</button>
+    <button class="ctl" id="repeatBtn" title="Repeat">🔁</button>
+  </div>
+</div>
+<div id="toast"></div>
+<audio id="audio" preload="metadata"></audio>
+
+<script>
+if (window.self !== window.top) document.documentElement.classList.add('embedded');
+const $ = id => document.getElementById(id);
+const audio = $('audio');
+let folder = '', query = '', offset = 0, total = 0, favOnly = false;
+let queue = [], queuePos = -1, shuffle = false, repeat = 0; // 0 off 1 all 2 one
+let current = null, errorStreak = 0, sleepTimer = null;
+const favs = new Set(JSON.parse(localStorage.getItem('jukebox-favs') || '[]'));
+const fmt = s => (!isFinite(s) || s == null) ? '–:––'
+  : Math.floor(s/60) + ':' + String(Math.floor(s%60)).padStart(2,'0');
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'), 2600); }
+async function api(path){ const r = await fetch(path); if(!r.ok) throw new Error(r.status);
+  return r.json(); }
+
+async function loadStats(){
+  try { const s = await api('api/stats');
+    let txt = s.total.toLocaleString() + ' songs · ' + s.folders + ' folders · streamed from ONEFIVE';
+    if (!s.index_done && s.index_total)
+      txt += ' · reading tags ' + Math.round(100*s.indexed/s.index_total) + '%';
+    $('stats').textContent = txt;
+    if (!s.index_done) setTimeout(loadStats, 8000);
+  } catch(e){ $('stats').textContent = 'Library unreachable — is ONEFIVE mounted on the NUC?'; }
+}
+async function loadChips(){
+  const {folders} = await api('api/folders');
+  const chips = $('chips'); chips.innerHTML = '';
+  const mk = (label, val, count) => { const b=document.createElement('button');
+    b.className='chip'+((!favOnly && folder===val)?' on':'');
+    b.innerHTML = label + (count!=null ? ' <span class="n">'+count+'</span>' : '');
+    b.onclick=()=>{ favOnly=false; folder=val; resetList(); loadChips(); };
+    chips.appendChild(b); };
+  mk('All songs','');
+  const fav=document.createElement('button');
+  fav.className='chip'+(favOnly?' on':''); fav.textContent='♥ Favorites';
+  fav.onclick=()=>{ favOnly=true; resetList(); loadChips(); };
+  chips.appendChild(fav);
+  folders.forEach(f=>mk(f.name, f.name, f.count));
+}
+function rowEl(t){
+  const row=document.createElement('div'); row.className='row'+(current&&current.id===t.id?' playing':'');
+  row.dataset.id=t.id;
+  const thumb=document.createElement('div'); thumb.className='thumb';
+  if (t.art){ const img=document.createElement('img'); img.loading='lazy';
+    img.src='api/art/'+t.id; img.alt=''; thumb.appendChild(img); }
+  else thumb.textContent='🎵';
+  const meta=document.createElement('div'); meta.className='meta';
+  meta.innerHTML='<div class="title"></div><div class="artist"></div>';
+  meta.querySelector('.title').textContent=t.title||t.filename;
+  meta.querySelector('.artist').textContent=
+    [t.artist, t.folder].filter(Boolean).join(' · ');
+  const dur=document.createElement('span'); dur.className='dur'; dur.textContent=fmt(t.duration);
+  const heart=document.createElement('button');
+  heart.className='heart'+(favs.has(t.id)?' on':''); heart.textContent='♥';
+  heart.onclick=e=>{ e.stopPropagation();
+    favs.has(t.id)?favs.delete(t.id):favs.add(t.id);
+    heart.classList.toggle('on', favs.has(t.id));
+    localStorage.setItem('jukebox-favs', JSON.stringify([...favs])); };
+  row.append(thumb, meta, dur, heart);
+  row.onclick=()=>playFromList(t);
+  return row;
+}
+async function loadPage(){
+  if (favOnly){
+    const ids=[...favs]; total=ids.length;
+    const slice=ids.slice(offset, offset+200);
+    for (const id of slice){
+      try { $('list').appendChild(rowEl(await api('api/track/'+id))); } catch(e){}
+    }
+    offset += slice.length;
+  } else {
+    const p=new URLSearchParams({q:query, folder, limit:200, offset});
+    const data=await api('api/tracks?'+p);
+    total=data.total;
+    data.tracks.forEach(t=>$('list').appendChild(rowEl(t)));
+    offset += data.tracks.length;
+  }
+  $('more').hidden = offset >= total;
+  $('empty').hidden = total !== 0;
+  if (total) $('more').textContent='Load more ('+offset.toLocaleString()+' of '+total.toLocaleString()+')';
+}
+function resetList(){ offset=0; $('list').innerHTML=''; loadPage(); }
+$('more').onclick=loadPage;
+let searchTimer;
+$('search').addEventListener('input', e=>{ clearTimeout(searchTimer);
+  searchTimer=setTimeout(()=>{ query=e.target.value.trim(); favOnly=false;
+    loadChips(); resetList(); }, 300); });
+
+async function buildQueue(){
+  if (favOnly){ queue=[...favs]; return; }
+  const p=new URLSearchParams({q:query, folder});
+  queue=(await api('api/ids?'+p)).ids;
+}
+async function playFromList(t){
+  await buildQueue();
+  queuePos=queue.indexOf(t.id);
+  if (queuePos<0){ queue=[t.id]; queuePos=0; }
+  playTrack(t);
+}
+async function playAt(pos){
+  if (!queue.length) return;
+  queuePos=((pos%queue.length)+queue.length)%queue.length;
+  try { playTrack(await api('api/track/'+queue[queuePos])); }
+  catch(e){ toast('Could not load that track'); }
+}
+function playTrack(t){
+  current=t; errorStreak=0;
+  audio.src='api/stream/'+t.id;
+  audio.play().catch(()=>toast('Tap play to start'));
+  $('nowTitle').textContent=t.title||t.filename;
+  $('nowArtist').textContent=[t.artist,t.album||t.folder].filter(Boolean).join(' · ');
+  $('nowArt').src=t.art?('api/art/'+t.id):'';
+  $('nowArt').style.visibility=t.art?'visible':'hidden';
+  document.querySelectorAll('.row').forEach(r=>
+    r.classList.toggle('playing', r.dataset.id===t.id));
+  const recent=JSON.parse(localStorage.getItem('jukebox-recent')||'[]')
+    .filter(id=>id!==t.id); recent.unshift(t.id);
+  localStorage.setItem('jukebox-recent', JSON.stringify(recent.slice(0,50)));
+  if ('mediaSession' in navigator){
+    navigator.mediaSession.metadata=new MediaMetadata({
+      title:t.title||t.filename, artist:t.artist||'ONEFIVE Jukebox',
+      album:t.album||t.folder,
+      artwork:t.art?[{src:new URL('api/art/'+t.id, location.href).href}]:[]});
+  }
+}
+function next(auto){
+  if (auto && repeat===2){ audio.currentTime=0; audio.play(); return; }
+  if (!queue.length) return;
+  if (shuffle){ let n; do{ n=Math.floor(Math.random()*queue.length); }
+    while(queue.length>1 && n===queuePos); playAt(n); return; }
+  if (auto && repeat===0 && queuePos>=queue.length-1){
+    $('playBtn').textContent='▶'; return; }
+  playAt(queuePos+1);
+}
+$('nextBtn').onclick=()=>next(false);
+$('prevBtn').onclick=()=>{ if (audio.currentTime>3){ audio.currentTime=0; }
+  else playAt(queuePos-1); };
+$('playBtn').onclick=()=>{
+  if (!current){ $('shuffleAll').click(); return; }
+  audio.paused?audio.play():audio.pause(); };
+$('shuffleAll').onclick=async()=>{ shuffle=true; $('shuffleBtn').classList.add('on');
+  await buildQueue();
+  if (!queue.length){ toast('Nothing to shuffle here'); return; }
+  playAt(Math.floor(Math.random()*queue.length)); };
+$('shuffleBtn').onclick=e=>{ shuffle=!shuffle; e.currentTarget.classList.toggle('on',shuffle);
+  toast(shuffle?'Shuffle on':'Shuffle off'); };
+$('repeatBtn').onclick=e=>{ repeat=(repeat+1)%3;
+  e.currentTarget.classList.toggle('on',repeat>0);
+  e.currentTarget.textContent=repeat===2?'🔂':'🔁';
+  toast(['Repeat off','Repeat all','Repeat one'][repeat]); };
+$('sleep').onchange=e=>{ clearTimeout(sleepTimer);
+  const mins=+e.target.value;
+  if (mins){ sleepTimer=setTimeout(()=>{ audio.pause(); toast('Sleep timer: paused'); },
+    mins*60000); toast('Sleeping in '+mins+' minutes'); } };
+audio.addEventListener('play',()=>$('playBtn').textContent='⏸');
+audio.addEventListener('pause',()=>$('playBtn').textContent='▶');
+audio.addEventListener('ended',()=>next(true));
+audio.addEventListener('error',()=>{
+  if (!current) return;
+  if (++errorStreak>5){ toast('Several tracks failed — stopping'); return; }
+  toast('That file would not play, skipping'); next(false); });
+audio.addEventListener('timeupdate',()=>{
+  $('cur').textContent=fmt(audio.currentTime);
+  $('dur').textContent=fmt(audio.duration);
+  if (audio.duration) $('seek').value=Math.round(1000*audio.currentTime/audio.duration);
+});
+$('seek').addEventListener('input',e=>{
+  if (audio.duration) audio.currentTime=audio.duration*e.target.value/1000; });
+if ('mediaSession' in navigator){
+  navigator.mediaSession.setActionHandler('play',()=>audio.play());
+  navigator.mediaSession.setActionHandler('pause',()=>audio.pause());
+  navigator.mediaSession.setActionHandler('nexttrack',()=>next(false));
+  navigator.mediaSession.setActionHandler('previoustrack',()=>playAt(queuePos-1));
+}
+// Honest loading overlay: eases to 90%, 100% only when first page is in.
+let pct=0; const tick=setInterval(()=>{ pct=Math.min(pct+Math.random()*14,90);
+  $('loadPct').textContent=Math.round(pct)+'%'; $('loadBar').style.width=pct+'%'; },160);
+(async()=>{ try{ await Promise.all([loadStats(), loadChips()]); await loadPage(); }
+  catch(e){ $('stats').textContent='Could not load the library.'; }
+  clearInterval(tick); $('loadPct').textContent='100%'; $('loadBar').style.width='100%';
+  setTimeout(()=>$('loading').remove(), 250); })();
+</script>
+</body>
+</html>

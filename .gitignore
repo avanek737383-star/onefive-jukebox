@@ -1,0 +1,5 @@
+.index-cache.json
+server.log
+server-error.log
+__pycache__/
+*.bak*
