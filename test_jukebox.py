@@ -271,11 +271,26 @@ class JukeboxTest(unittest.TestCase):
         # must toggle hidden from offset vs total.
         self.assertIn(b"#more[hidden]", body)
         self.assertIn(b"$('more').hidden = offset >= total", body)
-        # iOS background playback (v1.2.6): next track preloaded so
-        # 'ended' advances synchronously, stall watchdog reconnects
-        # mid-song, lock-screen state stays truthful.
-        self.assertIn(b'id="preloadAudio"', body)
+        # iOS background playback (v1.2.6 + round 2 v1.2.10): exactly
+        # ONE audio element (the gesture-granted one); the next song's
+        # bytes are prefetched as a blob and handed to that element
+        # synchronously on 'ended' — round 1's second preload element
+        # was never played and its buffer was discarded, so background
+        # advance set a fresh network URL iOS would not start in
+        # Maps/lock screen (Andrew, Dec 15, 2026). A rejected play()
+        # keeps intent (pendingPlay + watchdog retry) instead of
+        # wantPlaying=false; watch/lock-screen handlers cover
+        # play/pause/stop/next/prev/seek; stall watchdog reconnects.
+        self.assertEqual(body.count(b"<audio"), 1)
+        self.assertNotIn(b"preloadAudio", body)
         self.assertIn(b"prepareUpcoming", body)
+        self.assertIn(b"URL.createObjectURL(blob)", body)
+        self.assertIn(b"blobCache.get(t.id)", body)
+        self.assertIn(b"pendingPlay", body)
+        self.assertIn(b"tryPlay", body)
+        self.assertIn(b"on('nexttrack'", body)
+        self.assertIn(b"on('previoustrack'", body)
+        self.assertIn(b"on('seekbackward'", body)
         self.assertIn(b"recoverStall", body)
         self.assertIn(b"playbackState", body)
         self.assertIn(b"wantPlaying", body)

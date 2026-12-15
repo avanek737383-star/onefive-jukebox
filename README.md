@@ -111,6 +111,25 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   player control shows that gradient under the finger while pressed
   (JS pointer/touch `.pressed`, since iOS `:active` is unreliable),
   clearing on release (Andrew, Dec 15, 2026).
+- iOS background playback round 2 (v1.2.10): Andrew's Maps/watch
+  test (Dec 15, 2026) showed the current song keeps playing in the
+  background but advancing to the next one silently failed, and
+  watch play gave no sound until the page was foregrounded. Round 1
+  had preloaded the next track into a second audio element that was
+  never played, then discarded that buffer and pointed the main
+  element at a fresh network URL on 'ended' — a load iOS will not
+  start for a backgrounded page. Now there is exactly one audio
+  element (the one that earned the tap gesture): the next song's
+  bytes are fetched into a blob while the current song plays
+  (started immediately in playTrack, re-kicked on hide; 48 MB cap,
+  network fallback above it; ~3 blobs kept, rest revoked), and
+  'ended' synchronously sets that blob URL on the same element and
+  plays. A play() iOS still rejects keeps the intent and retries
+  via the watchdog / on return instead of giving up, lock-screen
+  and watch handlers cover play/pause/stop/next/previous/seek
+  (previous/next use cached metadata so they are synchronous too),
+  and a blob iOS refuses to decode retries once over the network.
+  Andrew's locked-phone/Maps/watch retest is the real proof.
 - No wake-lock or fullscreen controls of its own — the Service
   Launcher's master Awake toggle covers it, per fleet convention.
 
