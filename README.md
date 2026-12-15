@@ -87,6 +87,15 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   playback/position state is kept truthful, and playback resumes
   on return to the page if iOS paused it unasked. Explicit pauses
   (button, lock screen, sleep timer) are never overridden.
+- Folder dropdown (v1.2.7): the top Shuffle button and the
+  horizontally-scrolling folder chips became one dropdown beside
+  search — All songs and Favorites first, then every folder
+  alphabetized with its track count (Andrew, Dec 15, 2026: the
+  chips made shelves hard to find). Shuffle remains in the player
+  controls, and pressing play with nothing picked still shuffles.
+- Centered header (v1.2.7): the ONEFIVE Jukebox title and the
+  songs/folders stats line under it are centered (Andrew's ask,
+  Dec 15, 2026).
 - No wake-lock or fullscreen controls of its own — the Service
   Launcher's master Awake toggle covers it, per fleet convention.
 

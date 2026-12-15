@@ -279,6 +279,15 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"recoverStall", body)
         self.assertIn(b"playbackState", body)
         self.assertIn(b"wantPlaying", body)
+        # Centered header (v1.2.7): title and stats line centered.
+        self.assertIn(b"header { padding: 16px 16px 8px; text-align:center; }", body)
+        # Folder dropdown (v1.2.7): replaces the top Shuffle button
+        # and scrolling chips; All/Favorites first, folders A-Z.
+        self.assertIn(b'id="folderSelect"', body)
+        self.assertIn(b"loadFolders", body)
+        self.assertIn(b"localeCompare", body)
+        self.assertNotIn(b'id="chips"', body)
+        self.assertNotIn(b'id="shuffleAll"', body)
 
     def test_favicon_and_manifest_icons(self):
         for path, ctype in (("/favicon.svg", "image/svg+xml"),
