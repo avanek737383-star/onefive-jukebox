@@ -36,6 +36,14 @@ AUDIO_EXTS = {".mp3", ".m4a", ".flac", ".wav", ".ogg", ".opus", ".wma", ".aac"}
 # Formats iOS Safari cannot play natively: transcode to MP3 on the fly.
 TRANSCODE_EXTS = {".wma", ".opus", ".ogg"}
 SKIP_DIRS = {"Quarantine 2", "_quarantine_dupes", "$RECYCLE.BIN", "System Volume Information"}
+# Whitelisted static assets (favicon / install icons), path -> (file, type).
+STATIC_FILES = {
+    "/favicon.svg": ("favicon.svg", "image/svg+xml"),
+    "/favicon.ico": ("favicon.ico", "image/x-icon"),
+    "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
+    "/icon-192.png": ("icon-192.png", "image/png"),
+    "/icon-512.png": ("icon-512.png", "image/png"),
+}
 CONTENT_TYPES = {
     ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac",
     ".flac": "audio/flac", ".wav": "audio/wav", ".ogg": "audio/ogg",
@@ -488,7 +496,7 @@ def embedded_art(track):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "ONEFIVEJukebox/1.2"
+    server_version = "ONEFIVEJukebox/1.2.1"
     protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt, *args):
@@ -542,6 +550,10 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/manifest.webmanifest":
                 return self.send_file(os.path.join(PUBLIC, "manifest.webmanifest"),
                                       "application/manifest+json")
+            if path in STATIC_FILES:
+                filename, ctype = STATIC_FILES[path]
+                return self.send_file(os.path.join(PUBLIC, filename), ctype,
+                                      cache="public, max-age=86400")
             if path == "/api/stats":
                 return self.send_json({
                     "total": len(TRACKS), "folders": len(FOLDERS),

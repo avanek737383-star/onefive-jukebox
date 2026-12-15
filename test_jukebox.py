@@ -219,6 +219,28 @@ class JukeboxTest(unittest.TestCase):
         status, headers, body = self.get("/")
         self.assertEqual(status, 200)
         self.assertIn(b"ONEFIVE Jukebox", body)
+        self.assertIn(b'rel="icon" href="favicon.svg', body)
+        self.assertIn(b'rel="apple-touch-icon"', body)
+
+    def test_favicon_and_manifest_icons(self):
+        for path, ctype in (("/favicon.svg", "image/svg+xml"),
+                            ("/favicon.ico", "image/x-icon"),
+                            ("/apple-touch-icon.png", "image/png"),
+                            ("/icon-192.png", "image/png"),
+                            ("/icon-512.png", "image/png")):
+            status, headers, body = self.get(path)
+            self.assertEqual(status, 200, path)
+            self.assertEqual(headers["Content-Type"], ctype, path)
+            self.assertTrue(body, path)
+        status, _, body = self.get("/favicon.svg")
+        self.assertIn(b"<svg", body)
+        status, _, body = self.get("/manifest.webmanifest")
+        icons = json.loads(body)["icons"]
+        self.assertTrue(icons)
+        for icon in icons:
+            src = "/" + icon["src"].split("?")[0]
+            status, _, _ = self.get(src)
+            self.assertEqual(status, 200, src)
 
 
 if __name__ == "__main__":

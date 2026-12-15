@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>ONEFIVE Jukebox</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2c1c5c"/>
+      <stop offset="1" stop-color="#14101f"/>
+    </linearGradient>
+    <linearGradient id="band" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#7c4dff"/>
+      <stop offset="1" stop-color="#ff5da2"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- headband -->
+  <path d="M126 348 V262 a130 130 0 0 1 260 0 v86" fill="none"
+        stroke="url(#band)" stroke-width="46" stroke-linecap="round"/>
+  <!-- ear cups -->
+  <rect x="82" y="296" width="88" height="140" rx="42" fill="#7c4dff"/>
+  <rect x="342" y="296" width="88" height="140" rx="42" fill="#ff5da2"/>
+  <rect x="106" y="326" width="40" height="80" rx="20" fill="#b79cff"/>
+  <rect x="366" y="326" width="40" height="80" rx="20" fill="#ffb3d1"/>
+  <!-- music note -->
+  <g fill="#f2eefc">
+    <ellipse cx="226" cy="372" rx="40" ry="30" transform="rotate(-18 226 372)"/>
+    <rect x="256" y="196" width="22" height="176" rx="10"/>
+    <path d="M278 196 q64 14 58 76 q-26 -38 -58 -44 Z"/>
+  </g>
+</svg>

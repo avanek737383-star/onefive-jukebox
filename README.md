@@ -48,6 +48,10 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   Media Session metadata/handlers so lock-screen controls work.
   Installable to the Home Screen (standalone manifest) for background
   playback outside the Service Launcher viewer.
+- Favicon / install icon (v1.2.1): purple-to-pink headphones and a
+  music note on the UI's dark background (`public/favicon.svg`,
+  with ICO, apple-touch, and 192/512 PNG fallbacks wired into the
+  page head and the manifest, which previously declared no icons).
 - No wake-lock or fullscreen controls of its own — the Service
   Launcher's master Awake toggle covers it, per fleet convention.
 
