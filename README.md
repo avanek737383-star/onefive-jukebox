@@ -75,6 +75,18 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   Its `display:block` rule had been overriding the `hidden`
   attribute, so a two-result search still offered "Load more (2 of 2)"
   (spotted December 15, 2026).
+- iOS background playback (v1.2.6): a song could stop while the
+  lock screen still showed it playing (reported Dec 15, 2026).
+  Two causes fixed: advancing to the next track awaited a metadata
+  fetch after 'ended', which loses iOS's background media grant —
+  the next track is now fetched and preloaded while the current
+  one plays, so the advance is synchronous; and a mid-song stall
+  (buffer underrun / Tailscale drop) had no recovery — a watchdog
+  now reconnects at the same position (up to 3 tries per track),
+  mid-song errors recover instead of skipping, Media Session
+  playback/position state is kept truthful, and playback resumes
+  on return to the page if iOS paused it unasked. Explicit pauses
+  (button, lock screen, sleep timer) are never overridden.
 - No wake-lock or fullscreen controls of its own — the Service
   Launcher's master Awake toggle covers it, per fleet convention.
 

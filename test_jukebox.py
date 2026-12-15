@@ -271,6 +271,14 @@ class JukeboxTest(unittest.TestCase):
         # must toggle hidden from offset vs total.
         self.assertIn(b"#more[hidden]", body)
         self.assertIn(b"$('more').hidden = offset >= total", body)
+        # iOS background playback (v1.2.6): next track preloaded so
+        # 'ended' advances synchronously, stall watchdog reconnects
+        # mid-song, lock-screen state stays truthful.
+        self.assertIn(b'id="preloadAudio"', body)
+        self.assertIn(b"prepareUpcoming", body)
+        self.assertIn(b"recoverStall", body)
+        self.assertIn(b"playbackState", body)
+        self.assertIn(b"wantPlaying", body)
 
     def test_favicon_and_manifest_icons(self):
         for path, ctype in (("/favicon.svg", "image/svg+xml"),
