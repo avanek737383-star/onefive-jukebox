@@ -244,7 +244,10 @@ def title_sort_key(track):
     title (so "The Train..." files under T, where Andrew sees it),
     case/accent-insensitive, numbers in natural order, then artist
     and path as deterministic tie-breaks."""
-    title = norm_text(track.get("title") or track.get("filename", ""))
+    raw = track.get("title") or track.get("filename", "")
+    # Non-Latin titles (Japanese VGM) normalize to empty; fall back
+    # to the raw title so they file after Z instead of first.
+    title = norm_text(raw) or raw.lower()
     natural = tuple(
         (0, int(chunk), "") if chunk.isdigit() else (1, 0, chunk)
         for chunk in re.split(r"(\d+)", title) if chunk)

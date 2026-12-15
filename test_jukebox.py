@@ -287,6 +287,8 @@ class JukeboxTest(unittest.TestCase):
              "folder": "PVII - S", "rel": "y", "filename": "y"},
             {"title": "apple bottom jeans", "artist": "",
              "folder": "PVII - S", "rel": "z", "filename": "z"},
+            {"title": "\u30c9\u30eb\u30d4\u30c3\u30af", "artist": "Nintendo",
+             "folder": "PVII - S", "rel": "j", "filename": "j"},
             {"title": "Black Dog", "artist": "Led Zeppelin",
              "folder": "PVII - S", "rel": "PVII - S/01 Black Dog.mp3",
              "filename": "01 Black Dog.mp3"},
@@ -296,7 +298,7 @@ class JukeboxTest(unittest.TestCase):
         self.assertEqual(ordered, [
             "21 Guns", "100 Years", "apple bottom jeans",
             "Beer With My Friends", "Black Dog",
-            "The Train Kept A Rollin'"])
+            "The Train Kept A Rollin\'", "\u30c9\u30eb\u30d4\u30c3\u30af"])
         # filtered() (All / folder / search / queue ids) sorts too.
         saved = (server.TRACKS, server.ORDER)
         try:

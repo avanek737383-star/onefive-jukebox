@@ -130,7 +130,7 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   (previous/next use cached metadata so they are synchronous too),
   and a blob iOS refuses to decode retries once over the network.
   Andrew's locked-phone/Maps/watch retest is the real proof.
-- Stamp leak + alphabetical lists (v1.2.11): Andrew's PVII-S
+- Stamp leak + alphabetical lists (v1.2.11, sort polish v1.2.12): Andrew's PVII-S
   screenshots (Dec 15, 2026) showed the Study eagle cover and
   artist "NonStudyMusicNotAI" on six PVII tracks -- that stamp
   variant was not recognized outside the Study shelf. It (and
