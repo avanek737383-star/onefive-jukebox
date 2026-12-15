@@ -16,6 +16,9 @@ import re
 import subprocess
 import threading
 import time
+import unicodedata
+import urllib.parse
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote
 
@@ -28,6 +31,7 @@ ROOT = os.environ.get(
 HOST = os.environ.get("JUKEBOX_HOST", "127.0.0.1")
 PORT = int(os.environ.get("JUKEBOX_PORT", "8116"))
 CACHE_PATH = os.path.join(APP_DIR, ".index-cache.json")
+ART_CACHE_DIR = os.path.join(APP_DIR, ".art-cache")
 AUDIO_EXTS = {".mp3", ".m4a", ".flac", ".wav", ".ogg", ".opus", ".wma", ".aac"}
 # Formats iOS Safari cannot play natively: transcode to MP3 on the fly.
 TRANSCODE_EXTS = {".wma", ".opus", ".ogg"}
@@ -42,7 +46,43 @@ TRACKS = {}          # id -> track dict
 ORDER = []           # ids sorted by folder/path
 FOLDERS = {}         # top folder -> count
 INDEX_STATE = {"indexed": 0, "total": 0, "done": False, "started": None}
+ENRICH_STATE = {"checked": 0, "fetched": 0, "done": False}
 LOCK = threading.Lock()
+
+# Some shelves were tagged as compilations: the artist tag holds a
+# playlist label ("Christmas Mix", "Workout Mix") and the same generic
+# cover art was stamped over the real album art, while the true artist
+# survived in the album-artist tag and the album tag stayed correct
+# (verified Dec 15, 2026: 46/47 Christmas tracks). The files are never
+# rewritten; the jukebox resolves the display artist from album-artist
+# for those tracks and caches real album art fetched by album lookup.
+GENERIC_ARTIST_RE = re.compile(r"\bmix\s*$", re.IGNORECASE)
+NON_ARTISTS = {"various artists", "various", "unknown artist", "[unknown]"}
+
+
+def is_generic_artist(artist):
+    return bool(artist and GENERIC_ARTIST_RE.search(artist.strip()))
+
+
+def resolve_artist(artist, album_artist):
+    """Return (display_artist, was_generic_playlist_label)."""
+    if (is_generic_artist(artist) and album_artist
+            and not is_generic_artist(album_artist)
+            and album_artist.strip().lower() not in NON_ARTISTS):
+        return album_artist, True
+    return artist, False
+
+
+def norm_text(text):
+    text = unicodedata.normalize("NFKD", text or "")
+    text = text.encode("ascii", "ignore").decode().lower()
+    text = re.sub(r"[^a-z0-9]+", " ", text).strip()
+    return re.sub(r"\s+", " ", text)
+
+
+def norm_album(text):
+    norm = norm_text(text)
+    return re.sub(r"\s+(ep|single)$", "", norm)
 
 
 def track_id(rel):
@@ -83,6 +123,7 @@ def scan_library():
                 "subpath": os.path.dirname(rel), "filename": name, "ext": ext,
                 "size": st.st_size, "mtime": int(st.st_mtime),
                 "title": title, "artist": artist, "album": "",
+                "album_artist": "", "generic_artist": False,
                 "genre": folder, "duration": None, "art": False,
                 "indexed": False,
             }
@@ -141,7 +182,16 @@ def read_tags(track):
     tags = getattr(audio, "tags", None)
     if tags:
         meta["title"] = _first(tags, ["TIT2", "\xa9nam", "title", "TITLE"])
-        meta["artist"] = _first(tags, ["TPE1", "\xa9ART", "aART", "artist", "ARTIST"])
+        artist = _first(tags, ["TPE1", "\xa9ART", "artist", "ARTIST"])
+        album_artist = _first(tags, ["TPE2", "aART"])
+        if artist:
+            meta["artist"], generic = resolve_artist(artist, album_artist)
+            if generic:
+                meta["generic_artist"] = True
+        elif album_artist:
+            meta["artist"] = album_artist
+        if album_artist:
+            meta["album_artist"] = album_artist
         meta["album"] = _first(tags, ["TALB", "\xa9alb", "album", "ALBUM"])
         genre = _first(tags, ["TCON", "\xa9gen", "genre", "GENRE"])
         if genre:
@@ -155,7 +205,143 @@ def read_tags(track):
             meta["art"] = True
     if getattr(audio, "pictures", None):
         meta["art"] = True
-    return {k: v for k, v in meta.items() if v not in ("", None)}
+    meta["v"] = 2
+    return {k: v for k, v in meta.items() if v not in ("", None, False)}
+
+
+def cache_usable(cached, track):
+    """Old (v1) cache entries lack album-artist, so only reuse them when
+    the cached artist is not a generic playlist label needing it."""
+    if not cached or cached.get("mtime") != track["mtime"] \
+            or cached.get("size") != track["size"]:
+        return False
+    meta = cached.get("meta", {})
+    return meta.get("v", 1) >= 2 or not is_generic_artist(meta.get("artist", ""))
+
+
+def enriched_art_path(track):
+    artist = track.get("album_artist") or track.get("artist", "")
+    album = track.get("album", "")
+    if not artist or not album:
+        return None
+    key = hashlib.sha1(
+        f"{norm_text(artist)}|{norm_album(album)}".encode()).hexdigest()[:20]
+    return os.path.join(ART_CACHE_DIR, key + ".jpg")
+
+
+def has_enriched_art(track):
+    path = enriched_art_path(track)
+    return bool(path and os.path.isfile(path))
+
+
+def choose_artwork(results, artist, album="", title=""):
+    """Pick artwork only on an exact normalized artist match plus an
+    exact album (or, for song results, exact title) match."""
+    for result in results:
+        if norm_text(result.get("artistName", "")) != norm_text(artist):
+            continue
+        if album and norm_album(result.get("collectionName", "")) != norm_album(album):
+            continue
+        if title and norm_text(result.get("trackName", "")) != norm_text(title):
+            continue
+        url = result.get("artworkUrl100") or result.get("artworkUrl60") or ""
+        if url:
+            return re.sub(r"/\d+x\d+bb\.", "/600x600bb.", url)
+    return ""
+
+
+def _itunes_search(term, entity):
+    query = urllib.parse.urlencode(
+        {"term": term, "entity": entity, "limit": 10})
+    req = urllib.request.Request(
+        f"https://itunes.apple.com/search?{query}",
+        headers={"User-Agent": "ONEFIVEJukebox/1.1"})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        return json.load(resp).get("results", [])
+
+
+def fetch_album_art(track):
+    """Real cover art for a playlist-stamped track, or b'' if no
+    confident match. Album lookup first, then exact song lookup."""
+    artist = track.get("album_artist") or track.get("artist", "")
+    album = track.get("album", "")
+    url = ""
+    if artist and album:
+        url = choose_artwork(
+            _itunes_search(f"{artist} {album}", "album"), artist, album=album)
+    if not url and artist and track.get("title"):
+        title = re.sub(r"\s*\(feat\..*?\)\s*$", "", track["title"],
+                       flags=re.IGNORECASE)
+        url = choose_artwork(
+            _itunes_search(f"{artist} {title}", "song"),
+            artist, title=title)
+    if not url:
+        return b""
+    req = urllib.request.Request(
+        url, headers={"User-Agent": "ONEFIVEJukebox/1.1"})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        data = resp.read()
+    return data if data[:3] == b"\xff\xd8\xff" else b""
+
+
+def enrich_art():
+    """Background: fetch real album art for generic-artist tracks whose
+    embedded art is a stamped playlist image (or missing). Cached on
+    disk beside the server; the music files are never touched."""
+    try:
+        os.makedirs(ART_CACHE_DIR, exist_ok=True)
+    except OSError:
+        ENRICH_STATE["done"] = True
+        return
+    with LOCK:
+        tracks = [TRACKS[i] for i in ORDER
+                  if TRACKS[i].get("generic_artist")]
+    seen = {}
+    for track in tracks:
+        path = enriched_art_path(track)
+        if not path:
+            continue
+        if path in seen:
+            if seen[path]:
+                with LOCK:
+                    track["art"] = True
+            continue
+        seen[path] = os.path.isfile(path)
+        ENRICH_STATE["checked"] += 1
+        if seen[path]:
+            with LOCK:
+                track["art"] = True
+            continue
+        miss = path + ".miss"
+        try:
+            if time.time() - os.path.getmtime(miss) < 30 * 86400:
+                continue
+        except OSError:
+            pass
+        try:
+            data = fetch_album_art(track)
+        except Exception:
+            data = b""
+        if data:
+            tmp = path + ".tmp"
+            try:
+                with open(tmp, "wb") as fh:
+                    fh.write(data)
+                os.replace(tmp, path)
+                seen[path] = True
+                ENRICH_STATE["fetched"] += 1
+                with LOCK:
+                    track["art"] = True
+            except OSError:
+                pass
+        else:
+            try:
+                with open(miss, "w") as fh:
+                    fh.write(str(int(time.time())))
+            except OSError:
+                pass
+        time.sleep(0.35)
+    ENRICH_STATE["done"] = True
 
 
 def indexer():
@@ -172,7 +358,7 @@ def indexer():
         if track is None:
             continue
         cached = cache.get(tid)
-        if cached and cached.get("mtime") == track["mtime"] and cached.get("size") == track["size"]:
+        if cache_usable(cached, track):
             meta = cached.get("meta", {})
         else:
             meta = read_tags(track)
@@ -182,22 +368,28 @@ def indexer():
                 save_cache(cache)
                 dirty = 0
         with LOCK:
-            for key in ("title", "artist", "album", "duration", "art"):
+            for key in ("title", "artist", "album", "album_artist",
+                        "duration", "art"):
                 if meta.get(key):
                     track[key] = meta[key]
+            track["generic_artist"] = bool(meta.get("generic_artist"))
             if meta.get("tag_genre"):
                 track["tag_genre"] = meta["tag_genre"]
+            if has_enriched_art(track):
+                track["art"] = True
             track["indexed"] = True
         done += 1
         INDEX_STATE["indexed"] = done
     save_cache(cache)
     INDEX_STATE["done"] = True
+    enrich_art()
 
 
 def public_track(t):
-    return {k: t[k] for k in (
-        "id", "title", "artist", "album", "genre", "folder", "subpath",
-        "filename", "ext", "size", "duration", "art", "indexed")}
+    return {k: t.get(k) for k in (
+        "id", "title", "artist", "album", "album_artist", "genre",
+        "folder", "subpath", "filename", "ext", "size", "duration",
+        "art", "indexed")}
 
 
 def filtered(q, folder):
@@ -218,7 +410,7 @@ def filtered(q, folder):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "ONEFIVEJukebox/1.0"
+    server_version = "ONEFIVEJukebox/1.1"
     protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt, *args):
@@ -278,6 +470,8 @@ class Handler(BaseHTTPRequestHandler):
                     "indexed": INDEX_STATE["indexed"],
                     "index_total": INDEX_STATE["total"],
                     "index_done": INDEX_STATE["done"],
+                    "art_enriched": ENRICH_STATE["fetched"],
+                    "art_enrich_done": ENRICH_STATE["done"],
                     "root_present": os.path.isdir(ROOT),
                 })
             if path == "/api/folders":
@@ -393,6 +587,10 @@ class Handler(BaseHTTPRequestHandler):
         track = TRACKS.get(tid)
         if not track:
             return self.send_json({"error": "unknown track"}, 404)
+        enriched = enriched_art_path(track)
+        if enriched and os.path.isfile(enriched):
+            return self.send_file(enriched, "image/jpeg",
+                                  cache="private, max-age=86400")
         data, mime = None, "image/jpeg"
         try:
             from mutagen import File as MutagenFile

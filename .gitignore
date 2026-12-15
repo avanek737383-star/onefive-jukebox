@@ -3,3 +3,4 @@ server.log
 server-error.log
 __pycache__/
 *.bak*
+.art-cache/

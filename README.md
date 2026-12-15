@@ -21,6 +21,17 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   A full tag scan on exFAT takes minutes, so the library is browsable
   by filename/folder immediately and enriches as indexing progresses;
   the header shows honest indexing progress.
+- Playlist-stamped shelves (v1.1.0): some folders were tagged as
+  compilations — artist tag holds a playlist label ("Christmas Mix",
+  "Workout Mix"), one generic cover image was stamped over the real
+  album art, but the true artist survived in the album-artist tag and
+  the album tag stayed correct (46 of 47 Christmas tracks, found
+  December 15, 2026). The files are never rewritten. For those tracks
+  the jukebox displays the album-artist and fetches the real cover art
+  by exact artist+album lookup (iTunes Search), cached in
+  `.art-cache/`; no confident match means the embedded art shows as
+  before. Ordinary tracks are untouched, including Various Artists
+  compilations where the artist tag is the performer.
 - WMA/Opus/Ogg files (which iOS Safari cannot play) are transcoded to
   MP3 on the fly with ffmpeg. Those tracks cannot seek; everything
   else (MP3/M4A/FLAC/WAV) streams natively.

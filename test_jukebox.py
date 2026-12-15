@@ -56,6 +56,88 @@ class JukeboxTest(unittest.TestCase):
         self.assertEqual(server.guess_title_artist("01 - A - B.mp3"), ("B", "A"))
         self.assertEqual(server.guess_title_artist("Plain.mp3"), ("Plain", ""))
 
+    def test_resolve_generic_playlist_artist(self):
+        # Compilation-stamped shelf: real artist is in album-artist.
+        self.assertEqual(
+            server.resolve_artist("Christmas Mix", "Pentatonix"),
+            ("Pentatonix", True))
+        self.assertEqual(
+            server.resolve_artist("Workout Mix", "Suno AI"),
+            ("Suno AI", True))
+        # Ordinary tracks keep their artist tag, even when album-artist
+        # differs (features, Various Artists compilations).
+        self.assertEqual(
+            server.resolve_artist("Nickelback", "Various Artists"),
+            ("Nickelback", False))
+        self.assertEqual(
+            server.resolve_artist("Flo Rida Ft. Will.I.Am", "Flo Rida"),
+            ("Flo Rida Ft. Will.I.Am", False))
+        self.assertEqual(
+            server.resolve_artist("Christmas Mix", "Various Artists"),
+            ("Christmas Mix", False))
+        self.assertEqual(
+            server.resolve_artist("Christmas Mix", ""),
+            ("Christmas Mix", False))
+
+    def test_read_tags_generic_artist(self):
+        try:
+            from mutagen.id3 import ID3, TIT2, TPE1, TPE2, TALB
+        except ImportError:
+            self.skipTest("mutagen not available")
+        path = os.path.join(self.tmp, "tagged.mp3")
+        with open(path, "wb") as fh:
+            fh.write((b"\xff\xfb\x90\x00" + b"\x00" * 413) * 20)
+        tags = ID3()
+        tags.add(TIT2(encoding=3, text="Angels We Have Heard on High"))
+        tags.add(TPE1(encoding=3, text="Christmas Mix"))
+        tags.add(TPE2(encoding=3, text="Pentatonix"))
+        tags.add(TALB(encoding=3, text="PTXmas (Deluxe Edition)"))
+        tags.save(path)
+        meta = server.read_tags({"path": path})
+        self.assertEqual(meta["artist"], "Pentatonix")
+        self.assertEqual(meta["album_artist"], "Pentatonix")
+        self.assertTrue(meta["generic_artist"])
+
+    def test_cache_usable_v1(self):
+        track = {"mtime": 5, "size": 10}
+        old_generic = {"mtime": 5, "size": 10,
+                       "meta": {"artist": "Christmas Mix"}}
+        old_normal = {"mtime": 5, "size": 10,
+                      "meta": {"artist": "Pentatonix"}}
+        new_generic = {"mtime": 5, "size": 10,
+                       "meta": {"artist": "Pentatonix", "v": 2}}
+        self.assertFalse(server.cache_usable(old_generic, track))
+        self.assertTrue(server.cache_usable(old_normal, track))
+        self.assertTrue(server.cache_usable(new_generic, track))
+        self.assertFalse(server.cache_usable(old_normal,
+                                             {"mtime": 6, "size": 10}))
+
+    def test_choose_artwork_exact_match_only(self):
+        results = [
+            {"artistName": "Mariah Carey",
+             "collectionName": "Merry Christmas (Deluxe Anniversary Edition)",
+             "artworkUrl100": "https://x/100x100bb.jpg"},
+            {"artistName": "Mariah Carey",
+             "collectionName": "Merry Christmas",
+             "artworkUrl100": "https://y/100x100bb.jpg"},
+        ]
+        self.assertEqual(
+            server.choose_artwork(results, "Mariah Carey",
+                                  album="Merry Christmas"),
+            "https://y/600x600bb.jpg")
+        self.assertEqual(
+            server.choose_artwork(results, "Mariah Carey",
+                                  album="Daydream"), "")
+        self.assertEqual(
+            server.choose_artwork(results, "Someone Else",
+                                  album="Merry Christmas"), "")
+        ep = [{"artistName": "Kutless",
+               "collectionName": "This Is Christmas - EP",
+               "artworkUrl100": "https://z/100x100bb.jpg"}]
+        self.assertEqual(
+            server.choose_artwork(ep, "Kutless", album="This is Christmas"),
+            "https://z/600x600bb.jpg")
+
     def test_stats_and_tracks_and_search(self):
         status, _, body = self.get("/api/stats")
         self.assertEqual(status, 200)
