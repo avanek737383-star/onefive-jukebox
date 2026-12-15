@@ -79,16 +79,51 @@
   #seekRow { display:flex; align-items:center; gap:10px; margin-top:8px; font-size:12px; color:#b9aede; }
   #seek { flex:1; accent-color:#ff5da2; }
   #controls { display:flex; align-items:center; justify-content:center; gap:14px; margin-top:6px; }
-  .ctl { background:none; border:0; color:#d9d2f5; font-size:20px; padding:8px 10px; border-radius:12px; }
-  .ctl.on { color:#ff5da2; }
+  /* Control feedback (v1.2.9, Andrew Dec 15): an active toggle
+     (shuffle/repeat) wears the play button's purple-pink gradient so
+     its state reads at a glance, and every control shows that same
+     gradient under the finger while pressed, gone on release.
+     .pressed is set from JS touch/pointer events because iOS Safari
+     :active alone is unreliable; :active stays for mouse/desktop. */
+  .ctl { background:none; border:0; color:#d9d2f5; font-size:20px; padding:10px 12px;
+    border-radius:999px; min-width:48px; min-height:48px;
+    touch-action:manipulation; user-select:none; -webkit-user-select:none;
+    transition:background .18s ease, color .18s ease, transform .12s ease,
+      box-shadow .18s ease; }
+  .ctl.on { color:#fff; background:linear-gradient(135deg,#7c4dff,#ff5da2);
+    box-shadow:0 4px 16px rgba(255,93,162,.45); }
+  .ctl:active, .ctl.pressed { color:#fff;
+    background:linear-gradient(135deg,#7c4dff,#ff5da2);
+    box-shadow:0 4px 18px rgba(255,93,162,.6); transform:scale(.92); }
   #playBtn { width:58px; height:58px; border-radius:50%; border:0; font-size:24px; color:#fff;
-    background:linear-gradient(135deg,#7c4dff,#ff5da2); }
+    background:linear-gradient(135deg,#7c4dff,#ff5da2);
+    touch-action:manipulation; user-select:none; -webkit-user-select:none;
+    transition:transform .12s ease, filter .12s ease, box-shadow .18s ease; }
+  #playBtn:active, #playBtn.pressed { transform:scale(.92);
+    filter:brightness(1.3) saturate(1.2);
+    box-shadow:0 4px 22px rgba(255,93,162,.75); }
   #sleep { background:#1e1833; color:#d9d2f5; border:1px solid #372d57; border-radius:10px;
     padding:7px; font-size:12px; }
-  #toast { position:fixed; left:50%; bottom:212px; transform:translateX(-50%);
-    background:#2c2154; color:#fff; padding:10px 16px; border-radius:999px; font-size:13px;
-    opacity:0; pointer-events:none; transition:opacity .25s; max-width:90vw; text-align:center; }
-  #toast.show { opacity:1; }
+  /* Toast (v1.2.9): fades AND rises in, fades AND settles out over
+     .45s each way (Andrew: the old .25s blink "doesn't fade out or
+     fade in"). visibility flips only after the fade-out finishes, so
+     it never drops away; pointer-events none so it can't eat taps,
+     and it floats above the player bar, clear of the controls. */
+  #toast { position:fixed; left:50%; z-index:60;
+    bottom:calc(216px + env(safe-area-inset-bottom));
+    transform:translate(-50%,12px) scale(.96);
+    background:rgba(44,33,84,.96); color:#fff; padding:12px 22px;
+    border:1px solid rgba(255,93,162,.55); border-radius:999px;
+    font-size:16px; font-weight:700; letter-spacing:.2px;
+    box-shadow:0 10px 30px rgba(0,0,0,.5);
+    opacity:0; visibility:hidden; pointer-events:none;
+    transition:opacity .45s ease, transform .45s ease,
+      visibility 0s linear .45s;
+    max-width:90vw; text-align:center; white-space:nowrap;
+    overflow:hidden; text-overflow:ellipsis; }
+  #toast.show { opacity:1; visibility:visible;
+    transform:translate(-50%,0) scale(1);
+    transition:opacity .45s ease, transform .45s ease, visibility 0s; }
   #loading { position:fixed; inset:0; background:#14101f; z-index:50; display:flex;
     flex-direction:column; align-items:center; justify-content:center; gap:14px; }
   #loading .pct { font-size:44px; font-weight:800; }
@@ -131,14 +166,14 @@
     <input type="range" id="seek" min="0" max="1000" value="0">
     <span id="dur">0:00</span></div>
   <div id="controls">
-    <button class="ctl" id="shuffleBtn" title="Shuffle">🔀</button>
+    <button class="ctl" id="shuffleBtn" title="Shuffle" aria-pressed="false">🔀</button>
     <button class="ctl" id="prevBtn" title="Previous">⏮</button>
     <button id="playBtn" title="Play/Pause">▶</button>
     <button class="ctl" id="nextBtn" title="Next">⏭</button>
-    <button class="ctl" id="repeatBtn" title="Repeat">🔁</button>
+    <button class="ctl" id="repeatBtn" title="Repeat" aria-pressed="false">🔁</button>
   </div>
 </div>
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 <audio id="audio" preload="auto"></audio>
 <audio id="preloadAudio" preload="auto" hidden></audio>
 
@@ -160,8 +195,21 @@ const preloadAudio = $('preloadAudio');
 const favs = new Set(JSON.parse(localStorage.getItem('jukebox-favs') || '[]'));
 const fmt = s => (!isFinite(s) || s == null) ? '–:––'
   : Math.floor(s/60) + ':' + String(Math.floor(s%60)).padStart(2,'0');
-function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show');
-  clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'), 2600); }
+// Shared toast: adding .show fades/rises in, removing it fades/settles
+// out (CSS owns both directions). Rapid presses just swap the text and
+// restart the timer while it stays up, and a press mid-fade-out
+// reverses the fade smoothly instead of snapping.
+function toast(msg, ms){ const t=$('toast'); t.textContent=msg;
+  t.classList.add('show'); clearTimeout(t._h);
+  t._h=setTimeout(()=>t.classList.remove('show'), ms || 2200); }
+// Pressed-under-finger feedback for iOS, where :active alone can lag
+// or never fire: pointer/touch down paints the gradient, any release,
+// cancel, or slide-off clears it. No preventDefault, so clicks fire.
+document.querySelectorAll('#controls button').forEach(b=>{
+  const on=()=>b.classList.add('pressed'), off=()=>b.classList.remove('pressed');
+  b.addEventListener('pointerdown',on); b.addEventListener('touchstart',on,{passive:true});
+  ['pointerup','pointercancel','pointerleave','touchend','touchcancel']
+    .forEach(ev=>b.addEventListener(ev,off)); });
 async function api(path){ const r = await fetch(path); if(!r.ok) throw new Error(r.status);
   return r.json(); }
 
@@ -332,23 +380,28 @@ function next(auto){
     while(queue.length>1 && n===queuePos); playAt(n); return; }
   playAt(queuePos+1);
 }
-$('nextBtn').onclick=()=>next(false);
-$('prevBtn').onclick=()=>{ if (audio.currentTime>3){ audio.currentTime=0; }
+$('nextBtn').onclick=()=>{ if (queue.length) toast('Next Song', 1400);
+  next(false); };
+$('prevBtn').onclick=()=>{ if (queue.length) toast('Previous Song', 1400);
+  if (audio.currentTime>3){ audio.currentTime=0; }
   else playAt(queuePos-1); };
 $('playBtn').onclick=()=>{
   if (!current){ shufflePlay(); return; }
   if (audio.paused){ wantPlaying=true; audio.play(); }
   else { wantPlaying=false; audio.pause(); } };
 async function shufflePlay(){ shuffle=true; $('shuffleBtn').classList.add('on');
+  $('shuffleBtn').setAttribute('aria-pressed','true');
   await buildQueue();
   if (!queue.length){ toast('Nothing to shuffle here'); return; }
   playAt(Math.floor(Math.random()*queue.length)); }
 $('shuffleBtn').onclick=e=>{ shuffle=!shuffle; e.currentTarget.classList.toggle('on',shuffle);
-  toast(shuffle?'Shuffle on':'Shuffle off'); if (current) prepareUpcoming(); };
+  e.currentTarget.setAttribute('aria-pressed',String(shuffle));
+  toast(shuffle?'Shuffle On':'Shuffle Off', 1400); if (current) prepareUpcoming(); };
 $('repeatBtn').onclick=e=>{ repeat=(repeat+1)%3;
   e.currentTarget.classList.toggle('on',repeat>0);
+  e.currentTarget.setAttribute('aria-pressed',String(repeat>0));
   e.currentTarget.textContent=repeat===2?'🔂':'🔁';
-  toast(['Repeat off','Repeat all','Repeat one'][repeat]);
+  toast(['Repeat Off','Repeat All','Repeat One'][repeat], 1400);
   if (current) prepareUpcoming(); };
 $('sleep').onchange=e=>{ clearTimeout(sleepTimer);
   const mins=+e.target.value;

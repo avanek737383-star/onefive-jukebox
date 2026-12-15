@@ -295,6 +295,24 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"localeCompare", body)
         self.assertNotIn(b'id="chips"', body)
         self.assertNotIn(b'id="shuffleAll"', body)
+        # Control feedback (v1.2.9): toast fades/rises in AND out
+        # (.45s, visibility delayed until fade-out ends, never a
+        # display:none drop), active shuffle/repeat wear the play
+        # gradient, pressed-under-finger state via JS .pressed (iOS
+        # :active is unreliable), skip/shuffle toasts exact text.
+        self.assertIn(b"transition:opacity .45s ease, transform .45s ease", body)
+        self.assertIn(b"visibility 0s linear .45s", body)
+        self.assertIn(b"#toast.show { opacity:1; visibility:visible;", body)
+        self.assertIn(b"pointer-events:none", body)
+        self.assertIn(b".ctl.on { color:#fff; "
+                      b"background:linear-gradient(135deg,#7c4dff,#ff5da2);", body)
+        self.assertIn(b".ctl:active, .ctl.pressed", body)
+        self.assertIn(b"#playBtn:active, #playBtn.pressed", body)
+        self.assertIn(b"addEventListener('touchstart'", body)
+        self.assertIn(b"toast('Next Song', 1400)", body)
+        self.assertIn(b"toast('Previous Song', 1400)", body)
+        self.assertIn(b"toast(shuffle?'Shuffle On':'Shuffle Off', 1400)", body)
+        self.assertIn(b'aria-pressed="false"', body)
 
     def test_favicon_and_manifest_icons(self):
         for path, ctype in (("/favicon.svg", "image/svg+xml"),

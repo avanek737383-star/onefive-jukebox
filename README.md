@@ -102,6 +102,15 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   the songs/folders stats centered underneath. Fixes the title
   hiding under the Awake pill and gives the song list the reclaimed
   row (Andrew, Dec 15, 2026).
+- Control feedback (v1.2.9): toasts (Shuffle On/Off, Repeat, and the
+  new quick "Next Song" / "Previous Song" confirmations on manual
+  skips) fade and rise in, then fade and settle out over .45s each
+  way instead of blinking; rapid presses swap the text and restart
+  the timer in place. An active shuffle (and repeat, same toggle
+  pattern) wears the play button's purple-pink gradient, and every
+  player control shows that gradient under the finger while pressed
+  (JS pointer/touch `.pressed`, since iOS `:active` is unreliable),
+  clearing on release (Andrew, Dec 15, 2026).
 - No wake-lock or fullscreen controls of its own — the Service
   Launcher's master Awake toggle covers it, per fleet convention.
 
