@@ -130,6 +130,34 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   (previous/next use cached metadata so they are synchronous too),
   and a blob iOS refuses to decode retries once over the network.
   Andrew's locked-phone/Maps/watch retest is the real proof.
+- Stamp leak + alphabetical lists (v1.2.11): Andrew's PVII-S
+  screenshots (Dec 15, 2026) showed the Study eagle cover and
+  artist "NonStudyMusicNotAI" on six PVII tracks -- that stamp
+  variant was not recognized outside the Study shelf. It (and
+  spaced variants) now resolves like the other playlist labels:
+  real artist from album-artist (Alice = The Buffalo Touch, Run
+  Through the Jungle = CCR), the FLAC `albumartist` tag (Kutless),
+  or curated overrides identified by exact title + duration
+  (Beach Boys = LOCASH, Your Time Is Gonna Come = Led Zeppelin;
+  You Really Got Me matches no known version, so Unknown artist).
+  Stamped embedded art is never served outside the Study shelf --
+  placeholder until real art is borrowed/fetched -- and a playlist
+  label is never displayed as an artist. Two mis-identified Led
+  Zeppelin tags fixed display-side: "01 Black Dog.mp3" (4:55)
+  was labelled "The Train Kept A Rollin'" / The Last Concert
+  (Andrew heard Black Dog), and "03 You Shook Me.mp3" was
+  labelled "Nobody's Fault but Mine" / Mothership. Artwork
+  matching gained a relaxed second pass (edition/feat./remaster
+  dressing, comma/& artist joins) after the exact pass, stamped
+  tracks may borrow a sibling's real cover, and old negative-cache
+  misses retry once under the improved matcher. Files untouched.
+- Alphabetical everywhere (v1.2.11): song lists were in file-path
+  order (01 Alice, 01 Apple, 01 Beer, 01 Black Dog...), so titles
+  only looked alphabetical until a filename disagreed, and
+  Favorites were in heart-tap order. All songs, every folder,
+  search results, the playback queue, and Favorites are now
+  persistently A-Z by visible title on every Load-more page
+  ("The ..." files under T, where it is seen; numbers natural).
 - No wake-lock or fullscreen controls of its own — the Service
   Launcher's master Awake toggle covers it, per fleet convention.
 

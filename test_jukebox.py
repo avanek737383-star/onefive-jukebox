@@ -72,12 +72,13 @@ class JukeboxTest(unittest.TestCase):
         self.assertEqual(
             server.resolve_artist("Flo Rida Ft. Will.I.Am", "Flo Rida"),
             ("Flo Rida Ft. Will.I.Am", False))
+        # Unresolved labels are never displayed as the artist.
         self.assertEqual(
             server.resolve_artist("Christmas Mix", "Various Artists"),
-            ("Christmas Mix", False))
+            ("", True))
         self.assertEqual(
             server.resolve_artist("Christmas Mix", ""),
-            ("Christmas Mix", False))
+            ("", True))
         # Study shelf: playlist label resolves from album-artist, but
         # a generic album-artist (StudyMusic2) does not.
         self.assertEqual(
@@ -85,7 +86,7 @@ class JukeboxTest(unittest.TestCase):
             ("George Winston", True))
         self.assertEqual(
             server.resolve_artist("StudyMusic3", "StudyMusic2"),
-            ("StudyMusic3", False))
+            ("", True))
         # Grandparents shelf: GaGP stamp, no album-artist survived;
         # artist resolves from the curated album map, with the
         # ambiguous "Greatest Hits" split Doors vs Doobie by title.
@@ -109,7 +110,7 @@ class JukeboxTest(unittest.TestCase):
         self.assertEqual(
             server.resolve_artist("GaGP", "", album="No Such Album",
                                   title="Whatever"),
-            ("GaGP", False))
+            ("", True))
 
     def test_all_comment_values(self):
         tags = {"\xa9cmt": ["fre:ac - free audio converter",
@@ -200,12 +201,20 @@ class JukeboxTest(unittest.TestCase):
              "generic_artist": False},
         ]
         # b borrows from a (feat. stripped, disc suffix ignored);
-        # c has no donor album; e must not borrow stamped generic art.
-        self.assertEqual(server.apply_borrowed_art(tracks), 1)
+        # c has no donor album; d is stamped generic art so it is
+        # never a donor, and e (same artist+album, no art) cannot
+        # borrow from it. A stamped recipient whose real
+        # artist+album resolved (f, the Black Dog case) does
+        # borrow the sibling's real cover.
+        tracks.append(
+            {"id": "f", "artist": "Taylor Swift", "album": "Red",
+             "art": True, "embedded_art": True, "generic_artist": True})
+        self.assertEqual(server.apply_borrowed_art(tracks), 2)
         self.assertTrue(tracks[1]["art"])
         self.assertEqual(tracks[1]["art_from"], "a")
         self.assertFalse(tracks[2]["art"])
         self.assertFalse(tracks[4]["art"])
+        self.assertEqual(tracks[5]["art_from"], "a")
 
     def test_enriched_path_song_fallback_and_feat_match(self):
         by_album = server.enriched_art_path(
@@ -224,6 +233,107 @@ class JukeboxTest(unittest.TestCase):
             "Taylor Swift", "Taylor Swift Feat. Ed Sheeran"))
         self.assertFalse(server.artist_matches(
             "Ed Sheeran", "Taylor Swift Feat. Ed Sheeran"))
+
+    def test_nonstudymusicnotai_stamp(self):
+        # PVII shelves: "NonStudyMusicNotAI" artist + "NonStudyMusic"
+        # album + eagle cover (Dec 15, 2026 screenshots).
+        self.assertTrue(server.is_generic_artist("NonStudyMusicNotAI"))
+        self.assertTrue(server.is_generic_artist("Non Study Music Not AI"))
+        self.assertTrue(server.is_generic_artist("NonStudyMusicAI"))
+        self.assertTrue(server.is_generic_album("NonStudyMusic"))
+        self.assertEqual(
+            server.resolve_artist("NonStudyMusicNotAI",
+                                  "The Buffalo Touch"),
+            ("The Buffalo Touch", True))
+        self.assertEqual(
+            server.resolve_artist("NonStudyMusicNotAI", ""),
+            ("", True))
+        # Curated overrides for the tracks with no surviving artist.
+        beach = server.DISPLAY_OVERRIDES[
+            ("PVII - S", "01 Beach Boys (feat. Mike Love & Bru.mp3")]
+        self.assertEqual(beach["artist"], "LOCASH")
+        dog = server.DISPLAY_OVERRIDES[("PVII - S", "01 Black Dog.mp3")]
+        self.assertEqual(dog["title"], "Black Dog")
+        self.assertEqual(dog["album"], "Led Zeppelin IV")
+        # Stamped art suppressed outside the Study shelf only.
+        self.assertTrue(server.stamped_art_suppressed(
+            {"generic_artist": True, "folder": "PVII - S"}))
+        self.assertFalse(server.stamped_art_suppressed(
+            {"generic_artist": True,
+             "folder": "00. Study Music XII.VIII"}))
+        self.assertFalse(server.stamped_art_suppressed(
+            {"generic_artist": False, "folder": "PVII - S"}))
+        # Public payload never leaks the label.
+        out = server.public_track(
+            {"artist": "NonStudyMusicNotAI", "album": "NonStudyMusic",
+             "album_artist": "StudyMusic2"})
+        self.assertEqual(out["artist"], "")
+        self.assertEqual(out["album"], "")
+        self.assertEqual(out["album_artist"], "")
+
+    def test_alphabetical_every_view(self):
+        # Visible-title A-Z on every page: "The ..." under T,
+        # numbers natural, case/accent-insensitive.
+        tracks = [
+            {"title": "The Train Kept A Rollin'", "artist": "Led Zeppelin",
+             "folder": "PVII - S", "rel": "PVII - S/01 Black Dog.mp3",
+             "filename": "01 Black Dog.mp3"},
+            {"title": "Beer With My Friends", "artist": "Kenny Chesney",
+             "folder": "PVII - S", "rel": "PVII - S/01 Beer.mp3",
+             "filename": "01 Beer.mp3"},
+            {"title": "21 Guns", "artist": "Green Day",
+             "folder": "PVII - S", "rel": "x", "filename": "x"},
+            {"title": "100 Years", "artist": "Five for Fighting",
+             "folder": "PVII - S", "rel": "y", "filename": "y"},
+            {"title": "apple bottom jeans", "artist": "",
+             "folder": "PVII - S", "rel": "z", "filename": "z"},
+            {"title": "Black Dog", "artist": "Led Zeppelin",
+             "folder": "PVII - S", "rel": "PVII - S/01 Black Dog.mp3",
+             "filename": "01 Black Dog.mp3"},
+        ]
+        ordered = [t["title"] for t in sorted(
+            tracks, key=server.title_sort_key)]
+        self.assertEqual(ordered, [
+            "21 Guns", "100 Years", "apple bottom jeans",
+            "Beer With My Friends", "Black Dog",
+            "The Train Kept A Rollin'"])
+        # filtered() (All / folder / search / queue ids) sorts too.
+        saved = (server.TRACKS, server.ORDER)
+        try:
+            server.TRACKS = {str(i): dict(t, id=str(i), album="")
+                             for i, t in enumerate(tracks)}
+            server.ORDER = list(server.TRACKS)
+            titles = [t["title"] for t in server.filtered("", "PVII - S")]
+            self.assertEqual(titles, ordered)
+            titles = [t["title"] for t in server.filtered("led", "")]
+            self.assertEqual(titles, ["Black Dog",
+                                      "The Train Kept A Rollin'"])
+        finally:
+            server.TRACKS, server.ORDER = saved
+
+    def test_choose_artwork_relaxed_second_pass(self):
+        # Edition dressing and comma/& artist joins match on the
+        # relaxed pass; a different album/song still never does.
+        results = [{"artistName": "Kenny Chesney & Old Dominion",
+                    "collectionName": "Beer With My Friends - Single",
+                    "trackName": "Beer With My Friends",
+                    "artworkUrl100": "https://k/100x100bb.jpg"}]
+        self.assertEqual(
+            server.choose_artwork(
+                results, "Kenny Chesney, Old Dominion",
+                album="Beer With My Friends"),
+            "https://k/600x600bb.jpg")
+        self.assertEqual(
+            server.choose_artwork(results, "Kenny Chesney",
+                                  album="No Shoes, No Shirt"),
+            "")
+        deluxe = [{"artistName": "Mariah Carey",
+                   "collectionName": "Merry Christmas (Deluxe Edition)",
+                   "artworkUrl100": "https://d/100x100bb.jpg"}]
+        self.assertEqual(
+            server.choose_artwork(deluxe, "Mariah Carey",
+                                  album="Merry Christmas"),
+            "https://d/600x600bb.jpg")
 
     def test_stats_and_tracks_and_search(self):
         status, _, body = self.get("/api/stats")
@@ -328,6 +438,10 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"toast('Previous Song', 1400)", body)
         self.assertIn(b"toast(shuffle?'Shuffle On':'Shuffle Off', 1400)", body)
         self.assertIn(b'aria-pressed="false"', body)
+        # Alphabetical everywhere (v1.2.11): Favorites sorted by
+        # visible title client-side, not heart-tap order.
+        self.assertIn(b"loadFavorites", body)
+        self.assertIn(b"tracks.sort(byTitle)", body)
 
     def test_favicon_and_manifest_icons(self):
         for path, ctype in (("/favicon.svg", "image/svg+xml"),

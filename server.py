@@ -68,8 +68,12 @@ LOCK = threading.Lock()
 # rewritten; the jukebox resolves the display artist from album-artist
 # for those tracks and caches real album art fetched by album lookup.
 GENERIC_ARTIST_RE = re.compile(
-    r"(\bmix\s*$|^studymusic\d*$|^nonstudymusicai$|^gagp$)",
+    r"(\bmix\s*$|^(non)?studymusic(notai|ai)?\d*$|^gagp$)",
     re.IGNORECASE)
+# Album tags stamped with the same playlist labels (the PVII shelves
+# carried album "NonStudyMusic" with the eagle/flag cover).
+GENERIC_ALBUM_RE = re.compile(
+    r"^(non)?studymusic(notai|ai)?\d*$", re.IGNORECASE)
 
 # The grandparents shelf (Z2. GGP - Songz) is the same stamp pattern
 # with one twist: 121 of its 180 tracks carry artist "GaGP" and the
@@ -98,9 +102,61 @@ GGP_DOORS_TITLES = {
 }
 NON_ARTISTS = {"various artists", "various", "unknown artist", "[unknown]"}
 
+# Curated display overrides (Dec 15, 2026 audit), keyed by
+# (folder, filename). Files are never rewritten. The six
+# "NonStudyMusicNotAI"-stamped tracks outside the Study shelf:
+# Alice/Run Through the Jungle resolve from album-artist, Kutless
+# from its FLAC albumartist tag, and these three had no surviving
+# artist tag -- LOCASH and Led Zeppelin identified by exact title
+# plus duration match on iTunes (183.5s / 274.7s), "You Really Got
+# Me" (4:12, audio-joiner rip) matches no known version, so it
+# honestly shows Unknown artist. The two Led Zeppelin entries are
+# mis-identified tags: "01 Black Dog.mp3" (4:55, track 1) was
+# labelled "The Train Kept A Rollin'" / The Last Concert -- Andrew
+# heard Black Dog playing -- and "03 You Shook Me.mp3" (track 3 of
+# Led Zeppelin I) was labelled "Nobody's Fault but Mine" /
+# Mothership. generic_artist=True marks their embedded covers as
+# stamped/wrong so real art is borrowed/fetched instead.
+DISPLAY_OVERRIDES = {
+    ("PVII - S", "01 Beach Boys (feat. Mike Love & Bru.mp3"):
+        {"artist": "LOCASH", "album": "", "generic_artist": True},
+    ("PVII - S", "05 Your Time Is Gonna Come.mp3"):
+        {"artist": "Led Zeppelin", "album": "Led Zeppelin",
+         "album_artist": "Led Zeppelin", "generic_artist": True},
+    ("PVII - S", "03 You Really Got Me.mp3"):
+        {"title": "You Really Got Me", "artist": "", "album": "",
+         "generic_artist": True},
+    ("PVII - C", "Kutless - Not What You See - BEC Recordings (youtube).flac"):
+        {"title": "Not What You See", "artist": "Kutless",
+         "album": "", "generic_artist": True},
+    ("PVII - S", "01 Black Dog.mp3"):
+        {"title": "Black Dog", "artist": "Led Zeppelin",
+         "album": "Led Zeppelin IV", "album_artist": "Led Zeppelin",
+         "generic_artist": True},
+    ("PVII - S", "03 You Shook Me.mp3"):
+        {"title": "You Shook Me", "artist": "Led Zeppelin",
+         "album": "Led Zeppelin", "album_artist": "Led Zeppelin",
+         "generic_artist": True},
+}
+
 
 def is_generic_artist(artist):
-    return bool(artist and GENERIC_ARTIST_RE.search(artist.strip()))
+    if not artist:
+        return False
+    # Spaced/punctuated spellings of the stamp ("Non Study Music
+    # Not AI") compact to the same label.
+    compact = re.sub(r"[^a-z0-9]+", "", artist.lower())
+    if re.fullmatch(r"(non)?studymusic(notai|ai)?\d*", compact):
+        return True
+    return bool(GENERIC_ARTIST_RE.search(artist.strip()))
+
+
+def is_generic_album(album):
+    if not album:
+        return False
+    compact = re.sub(r"[^a-z0-9]+", "", album.lower())
+    return bool(GENERIC_ALBUM_RE.match(compact)
+                or is_generic_artist(album))
 
 
 def resolve_artist(artist, album_artist, album="", title=""):
@@ -117,6 +173,10 @@ def resolve_artist(artist, album_artist, album="", title=""):
             and not is_generic_artist(album_artist)
             and album_artist.strip().lower() not in NON_ARTISTS):
         return album_artist, True
+    if is_generic_artist(artist):
+        # A playlist label is never a display artist: with nothing
+        # to resolve from, the UI honestly says Unknown artist.
+        return "", True
     return artist, False
 
 
@@ -133,15 +193,37 @@ def norm_album(text):
     return re.sub(r"\s+(ep|single)$", "", norm)
 
 
+def norm_album_relaxed(text):
+    """Album key ignoring edition dressing, for a second-pass
+    artwork match after the exact pass fails ("Merry Christmas
+    (Deluxe Anniversary Edition)" ~ "Merry Christmas")."""
+    norm = norm_album(text)
+    norm = re.sub(r"\b(deluxe|expanded|anniversary|remaster(ed)?|"
+                  r"special|edition|version)\b", " ", norm)
+    return re.sub(r"\s+", " ", norm).strip()
+
+
+def norm_title_relaxed(text):
+    """Title key ignoring feat./remaster dressing, second pass."""
+    title = re.sub(r"\s*[\(\[].*?[\)\]]\s*$", "", text or "")
+    title = re.sub(r"\s+-\s+(remaster(ed)?|live|mono|stereo).*$", "",
+                   title, flags=re.IGNORECASE)
+    title = re.sub(r"\s+(feat\.?|ft\.?|featuring)\s+.*$", "",
+                   title, flags=re.IGNORECASE)
+    return norm_text(title)
+
+
 def primary_artist(artist):
     """Artist without featured guests, for artwork matching."""
-    return re.split(r"\s+(?:feat\.?|ft\.?|featuring|with)\s+",
+    return re.split(r"\s+(?:feat\.?|ft\.?|featuring|with)\s+|\s*,\s*|\s*&\s*",
                     artist or "", flags=re.IGNORECASE)[0].strip()
 
 
 def artist_matches(result_artist, artist):
     want = {norm_text(artist), norm_text(primary_artist(artist))}
-    return norm_text(result_artist) in want
+    got = {norm_text(result_artist),
+           norm_text(primary_artist(result_artist))}
+    return bool(want & got) and "" not in (want & got)
 
 
 def track_id(rel):
@@ -155,6 +237,20 @@ def guess_title_artist(filename):
         artist, title = stem.split(" - ", 1)
         return title.strip(), artist.strip()
     return stem, ""
+
+
+def title_sort_key(track):
+    """Persistent A-Z order for every song list: by the visible
+    title (so "The Train..." files under T, where Andrew sees it),
+    case/accent-insensitive, numbers in natural order, then artist
+    and path as deterministic tie-breaks."""
+    title = norm_text(track.get("title") or track.get("filename", ""))
+    natural = tuple(
+        (0, int(chunk), "") if chunk.isdigit() else (1, 0, chunk)
+        for chunk in re.split(r"(\d+)", title) if chunk)
+    return (natural, norm_text(track.get("artist", "")),
+            (track.get("folder") or "").lower(),
+            (track.get("rel") or "").lower())
 
 
 def scan_library():
@@ -259,7 +355,9 @@ def read_tags(track):
     if tags:
         meta["title"] = _first(tags, ["TIT2", "\xa9nam", "title", "TITLE"])
         artist = _first(tags, ["TPE1", "\xa9ART", "artist", "ARTIST"])
-        album_artist = _first(tags, ["TPE2", "aART"])
+        album_artist = _first(tags, ["TPE2", "aART", "albumartist",
+                                     "ALBUMARTIST", "AlbumArtist",
+                                     "album_artist"])
         # Two pre-Suno rips on the Study shelf ("Highway Blues", 1999,
         # composer Tony Crombie; a Symphony No. 9 movement) got
         # album-artist stamped "Suno AI" even though their comments
@@ -285,7 +383,7 @@ def read_tags(track):
         # A generic playlist label in the album tag is not an album;
         # dropping it keys artwork lookup by song instead of grouping
         # every track by one artist under the label.
-        meta["album"] = "" if is_generic_artist(album) else album
+        meta["album"] = "" if is_generic_album(album) else album
         genre = _first(tags, ["TCON", "\xa9gen", "genre", "GENRE"])
         if genre:
             meta["tag_genre"] = genre
@@ -298,7 +396,18 @@ def read_tags(track):
             meta["art"] = True
     if getattr(audio, "pictures", None):
         meta["art"] = True
-    meta["v"] = 2
+    # A leading track number baked into the title tag ("03 You
+    # Really Got Me", "07 - Wearing White") is not part of the
+    # song name; real numeric titles ("21 Guns", "15 Minutes")
+    # have no leading zero / dash and are preserved.
+    if meta.get("title"):
+        meta["title"] = re.sub(r"^(?:0\d|\d+\s*-)\s+", "",
+                               meta["title"]).strip() or meta["title"]
+    override = DISPLAY_OVERRIDES.get(
+        (track.get("folder", ""), track.get("filename", "")))
+    if override:
+        meta.update(override)
+    meta["v"] = 3
     return {k: v for k, v in meta.items() if v not in ("", None, False)}
 
 
@@ -312,11 +421,16 @@ def cache_usable(cached, track):
     # A cached generic label (incl. GaGP, added Dec 15, 2026) means
     # the entry predates its resolver; re-read those files. Resolved
     # entries cache the real artist, so they stay usable.
+    if (track.get("folder", ""), track.get("filename", "")) \
+            in DISPLAY_OVERRIDES and meta.get("v", 0) < 3:
+        return False
     return not is_generic_artist(meta.get("artist", ""))
 
 
 def enriched_art_path(track):
     artist = track.get("album_artist") or track.get("artist", "")
+    if is_generic_artist(artist):
+        artist = track.get("artist", "")
     album = track.get("album", "")
     if not artist:
         return None
@@ -347,7 +461,10 @@ def apply_borrowed_art(tracks):
             donors.setdefault(key, t["id"])
     borrowed = 0
     for t in tracks:
-        if t.get("art") or t.get("generic_artist") \
+        # Recipients: no art at all, or stamped generic art whose
+        # real artist+album resolved (donors are never generic, so
+        # stamped eagle/flag art itself is never borrowed).
+        if (t.get("art") and not t.get("generic_artist")) \
                 or not t.get("artist") or not t.get("album"):
             continue
         donor = donors.get((norm_text(primary_artist(t["artist"])),
@@ -365,18 +482,31 @@ def has_enriched_art(track):
 
 
 def choose_artwork(results, artist, album="", title=""):
-    """Pick artwork only on an exact normalized artist match plus an
-    exact album (or, for song results, exact title) match."""
-    for result in results:
-        if not artist_matches(result.get("artistName", ""), artist):
-            continue
-        if album and norm_album(result.get("collectionName", "")) != norm_album(album):
-            continue
-        if title and norm_text(result.get("trackName", "")) != norm_text(title):
-            continue
-        url = result.get("artworkUrl100") or result.get("artworkUrl60") or ""
-        if url:
-            return re.sub(r"/\d+x\d+bb\.", "/600x600bb.", url)
+    """Pick artwork only on an artist match plus an album (or, for
+    song results, title) match. Exact normalized match first; a
+    relaxed second pass ignores edition/feat./remaster dressing
+    only, never a different album or song."""
+    for relaxed in (False, True):
+        for result in results:
+            if not artist_matches(result.get("artistName", ""), artist):
+                continue
+            if album:
+                got = result.get("collectionName", "")
+                if relaxed:
+                    if norm_album_relaxed(got) != norm_album_relaxed(album):
+                        continue
+                elif norm_album(got) != norm_album(album):
+                    continue
+            if title:
+                got = result.get("trackName", "")
+                if relaxed:
+                    if norm_title_relaxed(got) != norm_title_relaxed(title):
+                        continue
+                elif norm_text(got) != norm_text(title):
+                    continue
+            url = result.get("artworkUrl100") or result.get("artworkUrl60") or ""
+            if url:
+                return re.sub(r"/\d+x\d+bb\.", "/600x600bb.", url)
     return ""
 
 
@@ -393,8 +523,10 @@ def _itunes_search(term, entity):
 def fetch_album_art(track):
     """Real cover art for a playlist-stamped track, or b'' if no
     confident match. Album lookup first, then exact song lookup."""
-    artist = primary_artist(track.get("album_artist")
-                            or track.get("artist", ""))
+    artist = track.get("album_artist") or track.get("artist", "")
+    if is_generic_artist(artist):
+        artist = track.get("artist", "")
+    artist = primary_artist(artist)
     album = track.get("album", "")
     url = ""
     if artist and album:
@@ -415,6 +547,20 @@ def fetch_album_art(track):
     return data if data[:3] == b"\xff\xd8\xff" else b""
 
 
+def stamped_art_suppressed(track):
+    """Generic-stamped embedded art (eagle/flag) must not show
+    outside the Study shelf, where it is at least the shelf's own
+    cover. Borrowed/fetched real art still shows everywhere."""
+    return bool(track.get("generic_artist")
+                and not (track.get("folder") or "").startswith(
+                    "00. Study"))
+
+
+# Negative-cache version: bump when the artwork matcher improves
+# so old misses are retried once instead of waiting out 30 days.
+ART_MISS_VERSION = "2"
+
+
 def enrich_art():
     """Background album-art filler. Order: (1) borrow a sibling track's
     embedded cover for the same artist+album, (2) exact artist+album
@@ -429,7 +575,8 @@ def enrich_art():
         ENRICH_STATE["done"] = True
         return
     with LOCK:
-        tracks = [TRACKS[i] for i in ORDER]
+        tracks = sorted((TRACKS[i] for i in ORDER),
+                        key=title_sort_key)
     ENRICH_STATE["borrowed"] = apply_borrowed_art(tracks)
     queue = {}   # cache path -> [tracks sharing it]
     for track in tracks:
@@ -448,7 +595,10 @@ def enrich_art():
             continue
         miss = path + ".miss"
         try:
-            if time.time() - os.path.getmtime(miss) < 30 * 86400:
+            with open(miss, encoding="utf-8") as fh:
+                miss_version = fh.read().strip()
+            if miss_version == ART_MISS_VERSION and \
+                    time.time() - os.path.getmtime(miss) < 30 * 86400:
                 continue
         except OSError:
             pass
@@ -476,7 +626,7 @@ def enrich_art():
         else:
             try:
                 with open(miss, "w") as fh:
-                    fh.write(str(int(time.time())))
+                    fh.write(ART_MISS_VERSION)
             except OSError:
                 pass
         time.sleep(1.0)   # stay polite with the lookup service
@@ -513,10 +663,16 @@ def indexer():
                         "duration", "art"):
                 if meta.get(key):
                     track[key] = meta[key]
+            if meta.get("generic_artist") and not meta.get("artist"):
+                track["artist"] = ""
+            if is_generic_artist(track.get("artist", "")):
+                track["artist"] = ""
             track["generic_artist"] = bool(meta.get("generic_artist"))
             track["embedded_art"] = bool(meta.get("art"))
             if meta.get("tag_genre"):
                 track["tag_genre"] = meta["tag_genre"]
+            if stamped_art_suppressed(track):
+                track["art"] = False
             if has_enriched_art(track):
                 track["art"] = True
             track["indexed"] = True
@@ -528,10 +684,17 @@ def indexer():
 
 
 def public_track(t):
-    return {k: t.get(k) for k in (
+    out = {k: t.get(k) for k in (
         "id", "title", "artist", "album", "album_artist", "genre",
         "folder", "subpath", "filename", "ext", "size", "duration",
         "art", "indexed")}
+    if is_generic_artist(out.get("artist") or ""):
+        out["artist"] = ""
+    if is_generic_artist(out.get("album_artist") or ""):
+        out["album_artist"] = ""
+    if is_generic_album(out.get("album") or ""):
+        out["album"] = ""
+    return out
 
 
 def filtered(q, folder):
@@ -548,6 +711,10 @@ def filtered(q, folder):
             if not all(word in hay for word in q.split()):
                 continue
         out.append(t)
+    # Every list view (All songs, each folder, search results and
+    # the playback queue ids) is alphabetical by visible title,
+    # on every page -- pagination slices this sorted list.
+    out.sort(key=title_sort_key)
     return out
 
 
@@ -767,6 +934,10 @@ class Handler(BaseHTTPRequestHandler):
         source = track
         if track.get("art_from") and track["art_from"] in TRACKS:
             source = TRACKS[track["art_from"]]
+        elif stamped_art_suppressed(track):
+            # Never serve the stamped eagle/flag cover outside the
+            # Study shelf; placeholder until real art is fetched.
+            return self.send_json({"error": "no art"}, 404)
         data, mime = embedded_art(source)
         if not data:
             return self.send_json({"error": "no art"}, 404)
