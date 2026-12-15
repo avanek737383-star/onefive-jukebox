@@ -78,6 +78,14 @@ class JukeboxTest(unittest.TestCase):
         self.assertEqual(
             server.resolve_artist("Christmas Mix", ""),
             ("Christmas Mix", False))
+        # Study shelf: playlist label resolves from album-artist, but
+        # a generic album-artist (StudyMusic2) does not.
+        self.assertEqual(
+            server.resolve_artist("StudyMusic3", "George Winston"),
+            ("George Winston", True))
+        self.assertEqual(
+            server.resolve_artist("StudyMusic3", "StudyMusic2"),
+            ("StudyMusic3", False))
 
     def test_read_tags_generic_artist(self):
         try:
@@ -107,6 +115,9 @@ class JukeboxTest(unittest.TestCase):
         new_generic = {"mtime": 5, "size": 10,
                        "meta": {"artist": "Pentatonix", "v": 2}}
         self.assertFalse(server.cache_usable(old_generic, track))
+        old_study = {"mtime": 5, "size": 10,
+                     "meta": {"artist": "StudyMusic3"}}
+        self.assertFalse(server.cache_usable(old_study, track))
         self.assertTrue(server.cache_usable(old_normal, track))
         self.assertTrue(server.cache_usable(new_generic, track))
         self.assertFalse(server.cache_usable(old_normal,

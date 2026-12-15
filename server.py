@@ -59,13 +59,16 @@ ENRICH_STATE = {"checked": 0, "fetched": 0, "borrowed": 0,
 LOCK = threading.Lock()
 
 # Some shelves were tagged as compilations: the artist tag holds a
-# playlist label ("Christmas Mix", "Workout Mix") and the same generic
+# playlist label ("Christmas Mix", "Workout Mix", "StudyMusic3")
+# and the same generic
 # cover art was stamped over the real album art, while the true artist
 # survived in the album-artist tag and the album tag stayed correct
-# (verified Dec 15, 2026: 46/47 Christmas tracks). The files are never
+# (verified Dec 15, 2026: 46/47 Christmas tracks; 380 Study Music
+# tracks, 349 with a real album-artist). The files are never
 # rewritten; the jukebox resolves the display artist from album-artist
 # for those tracks and caches real album art fetched by album lookup.
-GENERIC_ARTIST_RE = re.compile(r"\bmix\s*$", re.IGNORECASE)
+GENERIC_ARTIST_RE = re.compile(
+    r"(\bmix\s*$|^studymusic\d*$|^nonstudymusicai$)", re.IGNORECASE)
 NON_ARTISTS = {"various artists", "various", "unknown artist", "[unknown]"}
 
 
@@ -206,15 +209,30 @@ def read_tags(track):
         meta["title"] = _first(tags, ["TIT2", "\xa9nam", "title", "TITLE"])
         artist = _first(tags, ["TPE1", "\xa9ART", "artist", "ARTIST"])
         album_artist = _first(tags, ["TPE2", "aART"])
+        # Two pre-Suno rips on the Study shelf ("Highway Blues", 1999,
+        # composer Tony Crombie; a Symphony No. 9 movement) got
+        # album-artist stamped "Suno AI" even though their comments
+        # still carry the rip-era "Original genre:" marker that real
+        # Suno tracks lack. Trust the composer over that stamp; with
+        # no composer, leave the playlist label rather than credit AI.
+        comment = _first(tags, ["COMM", "\xa9cmt", "comment", "COMMENT"])
+        if (is_generic_artist(artist)
+                and album_artist.strip().lower() == "suno ai"
+                and "original genre:" in comment.lower()):
+            album_artist = _first(tags, ["TCOM", "\xa9wrt", "composer"])
         if artist:
             meta["artist"], generic = resolve_artist(artist, album_artist)
-            if generic:
+            if generic or is_generic_artist(artist):
                 meta["generic_artist"] = True
         elif album_artist:
             meta["artist"] = album_artist
         if album_artist:
             meta["album_artist"] = album_artist
-        meta["album"] = _first(tags, ["TALB", "\xa9alb", "album", "ALBUM"])
+        album = _first(tags, ["TALB", "\xa9alb", "album", "ALBUM"])
+        # A generic playlist label in the album tag is not an album;
+        # dropping it keys artwork lookup by song instead of grouping
+        # every track by one artist under the label.
+        meta["album"] = "" if is_generic_artist(album) else album
         genre = _first(tags, ["TCON", "\xa9gen", "genre", "GENRE"])
         if genre:
             meta["tag_genre"] = genre

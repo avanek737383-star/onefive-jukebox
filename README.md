@@ -48,6 +48,16 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   Media Session metadata/handlers so lock-screen controls work.
   Installable to the Home Screen (standalone manifest) for background
   playback outside the Service Launcher viewer.
+- Study Music shelf (v1.2.2): 380 tracks carried the playlist label
+  "StudyMusic3" as artist and album, so the generic-label resolver
+  now recognizes it (and "NonStudyMusicAI") and displays the real
+  album-artist (George Winston, James Horner, Suno AI for the AI
+  duplicates, and so on); the label album is dropped so artwork
+  lookup keys by song. Two pre-Suno rips stamped album-artist
+  "Suno AI" despite rip-era "Original genre:" comments are not
+  credited to AI: "Highway Blues" shows its composer, Tony Crombie.
+  AcoustID had left this shelf hint-consistent-unconfirmed, which
+  is why the label survived; files remain untouched.
 - Favicon / install icon (v1.2.1): purple-to-pink headphones and a
   music note on the UI's dark background (`public/favicon.svg`,
   with ICO, apple-touch, and 192/512 PNG fallbacks wired into the
