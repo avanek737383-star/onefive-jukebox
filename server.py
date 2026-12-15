@@ -189,6 +189,22 @@ def _first(tags, keys):
     return ""
 
 
+def _all(tags, keys):
+    """All values for the first present key, joined (comment tags on
+    the Study shelf carry the encoder credit plus "Original genre:"
+    as separate values; _first would only see the credit)."""
+    for key in keys:
+        try:
+            val = tags.get(key)
+        except Exception:
+            val = None
+        if val:
+            if isinstance(val, (list, tuple)):
+                return " ".join(str(v) for v in val)
+            return str(val)
+    return ""
+
+
 def read_tags(track):
     """Return metadata dict for one file (best effort, never raises)."""
     meta = {}
@@ -215,7 +231,7 @@ def read_tags(track):
         # still carry the rip-era "Original genre:" marker that real
         # Suno tracks lack. Trust the composer over that stamp; with
         # no composer, leave the playlist label rather than credit AI.
-        comment = _first(tags, ["COMM", "\xa9cmt", "comment", "COMMENT"])
+        comment = _all(tags, ["COMM", "\xa9cmt", "comment", "COMMENT"])
         if (is_generic_artist(artist)
                 and album_artist.strip().lower() == "suno ai"
                 and "original genre:" in comment.lower()):

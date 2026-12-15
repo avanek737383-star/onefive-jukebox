@@ -87,6 +87,13 @@ class JukeboxTest(unittest.TestCase):
             server.resolve_artist("StudyMusic3", "StudyMusic2"),
             ("StudyMusic3", False))
 
+    def test_all_comment_values(self):
+        tags = {"\xa9cmt": ["fre:ac - free audio converter",
+                            "Original genre: Jazz"]}
+        self.assertIn("Original genre:",
+                      server._all(tags, ["COMM", "\xa9cmt"]))
+        self.assertEqual(server._all(tags, ["COMM"]), "")
+
     def test_read_tags_generic_artist(self):
         try:
             from mutagen.id3 import ID3, TIT2, TPE1, TPE2, TALB
