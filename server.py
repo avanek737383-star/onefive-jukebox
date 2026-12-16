@@ -402,6 +402,12 @@ CURATED_ART_OVERRIDES = {
     # the fetched VGM sleeve is beaten. File untouched.
     "New Super Mario Bros. U OST [xO9SC_goXUM].mp3":
         "new-super-mario-bros-u-deluxe.jpg",
+    # Andrew supplied the Mario Kart Wii box art himself
+    # (Dec 16, 2026); cropped square. It wins over the fetched
+    # Wikipedia sleeve for the VGM - Full OST. Keyed by exact
+    # filename, so Mario Kart 7 / 8 tracks keep their own art.
+    # File untouched.
+    "Mario Kart Wii OST.m4a": "mario-kart-wii.jpg",
 }
 # Pattern-keyed curated covers, for soundtracks Andrew supplied
 # art for before the audio landed (Go Vacation box art, Dec 16,
@@ -427,7 +433,7 @@ CURATED_ART_PATTERNS = [
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "12"
+CURATED_ART_VERSION = "13"
 
 
 def curated_art_path(track):

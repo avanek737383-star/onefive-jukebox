@@ -1373,10 +1373,13 @@ class JukeboxTest(unittest.TestCase):
             self.assertEqual(
                 server.public_track(mk8)["art_v"],
                 "curated" + server.CURATED_ART_VERSION)
-        for fname in ("Mario Kart 7 - Rainbow Road.opus",
-                      "Mario Kart Wii OST.m4a"):
-            self.assertIsNone(server.curated_art_path(
-                {"filename": fname}), fname)
+        self.assertIsNone(server.curated_art_path(
+            {"filename": "Mario Kart 7 - Rainbow Road.opus"}))
+        # Mario Kart Wii has its own Andrew-supplied cover
+        # (below), never the Mario Kart 8 Deluxe one.
+        self.assertFalse((server.curated_art_path(
+            {"filename": "Mario Kart Wii OST.m4a"}) or "")
+            .endswith("mario-kart-8-deluxe.jpg"))
         # Smash Ultimate cover (Andrew, Dec 16, 2026): exact
         # filenames only -- the giant OST and Ashley's Song wear
         # his key art, but a Brawl disk track whose album tag
@@ -1400,6 +1403,21 @@ class JukeboxTest(unittest.TestCase):
             "title": "Credits - Super Smash Bros. Brawl",
             "album": "Vol. 01: Super Smash Bros. \u266a Super "
                      "Smash Bros. Ultimate Expanded Soundtrack"}))
+        # Mario Kart Wii (Andrew, Dec 16, 2026): his supplied
+        # box art covers the VGM - Full OST by exact filename;
+        # Mario Kart 8 tracks must not inherit it.
+        mkw = {"id": "mkw", "title": "Mario Kart Wii OST",
+               "artist": "Nintendo", "art": False,
+               "filename": "Mario Kart Wii OST.m4a"}
+        mkwpath = server.curated_art_path(mkw)
+        self.assertTrue(mkwpath and os.path.isfile(mkwpath))
+        self.assertTrue(mkwpath.endswith("mario-kart-wii.jpg"))
+        self.assertTrue(server.public_track(mkw)["art"])
+        self.assertEqual(server.public_track(mkw)["art_v"],
+                         "curated" + server.CURATED_ART_VERSION)
+        self.assertFalse((server.curated_art_path({
+            "filename": "Mario Kart 8 Deluxe OST.mp3"}) or "")
+            .endswith("mario-kart-wii.jpg"))
         other = {"id": "w2", "title": "Hero", "artist": "Skillet",
                  "filename": "01 Hero.m4a", "art": False}
         self.assertIsNone(server.curated_art_path(other))

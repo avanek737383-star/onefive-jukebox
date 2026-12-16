@@ -556,3 +556,10 @@ Andrew's personal library, for Andrew's devices only.
   Full OST, beating the fetched VGM sleeve without dressing
   New Super Mario Bros. 2 / Wii in it.
   Presentation-side; audio file untouched.
+
+- Mario Kart Wii cover art (v1.2.56): Andrew supplied the
+  Mario Kart Wii box art himself (Dec 16, 2026); cropped
+  square into the curated covers/ map keyed by exact
+  filename, winning over the fetched Wikipedia sleeve for
+  the VGM - Full OST. Mario Kart 7 / 8 tracks keep their
+  own art. Presentation-side; the audio file is untouched.
