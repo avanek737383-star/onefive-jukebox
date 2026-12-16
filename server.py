@@ -285,6 +285,17 @@ DISPLAY_OVERRIDES = {
         {"title": "Wii Sports Resort OST",
          "artist": "Ryo Nagamatsu", "album": "Wii Sports Resort",
          "album_artist": "Ryo Nagamatsu"},
+    # Two Odyssey OST files sit side by side in VGM - Full
+    # (Andrew, Dec 16, 2026): the tagged 320 kbps
+    # "Super Mario Odyssey OST.mp3" (4h10m, embedded art) and
+    # this untagged ~255 kbps "OST 2" rip (4h07m, no art),
+    # whose filename parses as title "OST 2" by artist
+    # "Super mario Odyssey". Keep both; differentiate the
+    # second with the "(OST 2)" suffix from its own filename
+    # so the pair never reads as one track listed twice.
+    ("VGM - Full", "Super mario Odyssey - OST 2.mp3"):
+        {"title": "Super Mario Odyssey OST (OST 2)",
+         "artist": "Nintendo", "album": ""},
 }
 
 
@@ -319,6 +330,13 @@ CURATED_ART_OVERRIDES = {
     # audio file is untouched.
     "Wipeout - The Game OST (online-audio-converter.com).mp3":
         "wipeout-the-game.jpg",
+    # Andrew supplied the New Super Mario Bros. Wii art
+    # himself (Dec 16, 2026, already square); it wins over
+    # the fetched Wikipedia sleeve. Keyed by exact filename,
+    # so Newer Super Mario Bros. Wii (a different, fan-made
+    # game) is not dressed in this cover. File untouched.
+    "New Super Mario Bros Wii OST.mp3":
+        "new-super-mario-bros-wii.jpg",
 }
 # Pattern-keyed curated covers, for soundtracks Andrew supplied
 # art for before the audio landed (Go Vacation box art, Dec 16,
@@ -331,7 +349,7 @@ CURATED_ART_PATTERNS = [
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "5"
+CURATED_ART_VERSION = "6"
 
 
 def curated_art_path(track):

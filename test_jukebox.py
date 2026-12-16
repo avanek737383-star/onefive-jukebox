@@ -1223,6 +1223,33 @@ class JukeboxTest(unittest.TestCase):
         self.assertTrue(pub["art"])
         self.assertEqual(pub["art_v"],
                          "curated" + server.CURATED_ART_VERSION)
+        nsmbw = {"id": "nw", "title": "New Super Mario Bros Wii OST",
+                 "artist": "Nintendo", "art": False,
+                 "filename": "New Super Mario Bros Wii OST.mp3"}
+        npath = server.curated_art_path(nsmbw)
+        self.assertTrue(npath and os.path.isfile(npath))
+        self.assertTrue(npath.endswith(
+            "new-super-mario-bros-wii.jpg"))
+        pub = server.public_track(nsmbw)
+        self.assertTrue(pub["art"])
+        self.assertEqual(pub["art_v"],
+                         "curated" + server.CURATED_ART_VERSION)
+        # Newer Super Mario Bros. Wii is a different game and
+        # must not inherit the NSMBW curated cover.
+        newer = {"id": "nw2", "art": False,
+                 "title": "Newer Super Mario Bros. Wii - Full "
+                          "Soundtrack",
+                 "filename": "Newer Super Mario Bros. Wii OST.mp3"}
+        self.assertIsNone(server.curated_art_path(newer))
+        # The two Odyssey OST files differentiate by display
+        # title: the untagged "OST 2" rip carries its suffix
+        # and a Nintendo credit instead of parsing as a song
+        # called "OST 2".
+        odyssey2 = server.DISPLAY_OVERRIDES[
+            ("VGM - Full", "Super mario Odyssey - OST 2.mp3")]
+        self.assertEqual(odyssey2["title"],
+                         "Super Mario Odyssey OST (OST 2)")
+        self.assertEqual(odyssey2["artist"], "Nintendo")
         other = {"id": "w2", "title": "Hero", "artist": "Skillet",
                  "filename": "01 Hero.m4a", "art": False}
         self.assertIsNone(server.curated_art_path(other))

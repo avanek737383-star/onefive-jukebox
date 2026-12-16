@@ -483,6 +483,17 @@ Andrew's personal library, for Andrew's devices only.
   untouched.
 - VGM art fetch fix (v1.2.46): keep Wikimedia thumbnail size
   as served; rewriting to 600px drew HTTP 400 for some covers.
+- NSMBW cover + Odyssey pair (v1.2.48): Andrew supplied the
+  New Super Mario Bros. Wii art himself (Dec 16, 2026,
+  already square); it joins the curated covers/ map keyed by
+  exact filename and wins over the fetched Wikipedia sleeve,
+  without dressing Newer Super Mario Bros. Wii in it. The
+  two Super Mario Odyssey OST files in VGM - Full (tagged
+  320 kbps 4h10m with embedded art, and an untagged ~255
+  kbps 4h07m "OST 2" rip with none) now differentiate by
+  display title -- the second reads "Super Mario Odyssey OST
+  (OST 2)" by Nintendo instead of a song called "OST 2" --
+  and both map to the Odyssey game cover. Files untouched.
 - Compilation sampler catch (v1.2.47): three more sleeves the
   first pass missed -- "Now Best - That's What I Call
   Music!", a Concrete Approved sampler, and a Fall Out Boy
