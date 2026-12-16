@@ -803,7 +803,7 @@ AI_GENERIC_ART_HASHES = {
     # on 532 tracks).
     "9af9bf8f00be6135693fb1a0eac90dbab46e347daa4fd7b3162cece8f413701c",
 }
-AI_COVER_VERSION = "1"
+AI_COVER_VERSION = "2"
 _AI_PNG_LOCK = threading.Lock()
 
 _AI_PALETTES = [
@@ -1123,15 +1123,29 @@ def ai_cover_svg(track):
             break
     # Keyword palettes, so coffee reads warm and midnight reads
     # dark before the title is even legible at thumbnail size.
-    keyword_palette = {
-        "coffee": ("#241207", "#7c3f16", "#d97706", "#fde68a"),
-        "moon": ("#0b1026", "#312e81", "#818cf8", "#fde68a"),
-        "waves": ("#04222e", "#0e7490", "#22d3ee", "#a5f3fc"),
-        "heart": ("#2b0a18", "#9d174d", "#f43f5e", "#fbcfe8"),
-        "sun": ("#2e1503", "#c2410c", "#f97316", "#fde047"),
+    # Three variants per keyword palette, seeded per track, so
+    # duplicate titles / alternate takes (two "America's Fire")
+    # do not come out visually identical.
+    keyword_palettes = {
+        "coffee": [("#241207", "#7c3f16", "#d97706", "#fde68a"),
+                   ("#1c0f14", "#6d28d9", "#c084fc", "#fde68a"),
+                   ("#0f1f16", "#166534", "#4ade80", "#fef9c3")],
+        "moon": [("#0b1026", "#312e81", "#818cf8", "#fde68a"),
+                 ("#04222e", "#155e75", "#22d3ee", "#fef9c3"),
+                 ("#1e1033", "#6d28d9", "#c084fc", "#fbcfe8")],
+        "waves": [("#04222e", "#0e7490", "#22d3ee", "#a5f3fc"),
+                  ("#0c1a2e", "#1d4ed8", "#38bdf8", "#bae6fd"),
+                  ("#052e2b", "#0f766e", "#2dd4bf", "#fef9c3")],
+        "heart": [("#2b0a18", "#9d174d", "#f43f5e", "#fbcfe8"),
+                  ("#2b0a12", "#be123c", "#fb7185", "#fde68a"),
+                  ("#33102e", "#a21caf", "#e879f9", "#fbcfe8")],
+        "sun": [("#2e1503", "#c2410c", "#f97316", "#fde047"),
+                ("#2b0a12", "#be123c", "#fb7185", "#fde68a"),
+                ("#331a00", "#b45309", "#f59e0b", "#fff7ed")],
     }
-    if kind in keyword_palette:
-        bg, mid, accent, accent2 = keyword_palette[kind]
+    if kind in keyword_palettes:
+        variants = keyword_palettes[kind]
+        bg, mid, accent, accent2 = variants[seed % len(variants)]
 
     font = "Adwaita Sans, DejaVu Sans, Arial, sans-serif"
     hero = ""

@@ -391,3 +391,8 @@ Andrew's personal library, for Andrew's devices only.
   them; stamped-art AI tracks now count as coverless for
   generation, verified live by art_v counts per shelf
   (Andrew, Dec 16, 2026).
+- AI cover variants (v1.2.36): keyword palettes now have three
+  seeded variants each, so duplicate titles / alternate takes
+  (the two "America's Fire" tracks) no longer come out
+  visually identical; art_v bumped so browsers pick the new
+  drawings up immediately (Andrew, Dec 16, 2026).
