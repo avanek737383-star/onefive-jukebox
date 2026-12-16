@@ -753,6 +753,16 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"#nextLoadPct { flex:0 0 auto;", body)
         self.assertIn(b".row, .row * { cursor:pointer; }", body)
         self.assertIn(b"@media (hover:hover)", body)
+        # Favorites empty message (v1.2.28): the empty-list text
+        # matches why the list is empty. Picking Favorites
+        # clears the search, so "Nothing matches. Try a
+        # different search" read as a failed search when the
+        # real reason was no hearts on that device yet
+        # (favorites are per-browser localStorage).
+        self.assertIn(b"function emptyMessage(ctx)", body)
+        self.assertIn("No favorites yet on this device".encode(), body)
+        self.assertIn(b"$('empty').textContent = emptyMessage(ctx)", body)
+        self.assertIn(b"This folder is empty.", body)
         self.assertIn(b"playbackState", body)
         self.assertIn(b"wantPlaying", body)
         # Compact header (v1.2.8): short title shares the launcher

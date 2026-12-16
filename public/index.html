@@ -400,6 +400,25 @@ async function loadFavorites(){
   return tracks;
 }
 let pageLoading = false;
+// Empty-list message must match WHY the list is empty (Andrew,
+// Dec 16, 2026): picking Favorites cleared his search, then the
+// one hard-coded "Nothing matches. Try a different search or
+// folder." read as if he had searched and missed. Favorites
+// live in this browser's localStorage, so an empty Favorites
+// list on the Mac does not mean the phone's hearts are gone --
+// say "on this device" and how to add one.
+function emptyMessage(ctx){
+  if (ctx.favOnly)
+    return 'No favorites yet on this device. Tap the \u2665 on any song to add it here.';
+  if (ctx.q && ctx.folder)
+    return 'Nothing in ' + ctx.folder + ' matches \u201c' + ctx.q +
+      '\u201d. Try a different search or folder.';
+  if (ctx.q)
+    return 'Nothing matches \u201c' + ctx.q + '\u201d. Try a different search.';
+  if (ctx.folder)
+    return 'This folder is empty.';
+  return 'No songs found in the library.';
+}
 async function loadPage(gen, ctx){
   gen = gen == null ? listGen : gen; ctx = ctx || listCtx;
   if (pageLoading) return;
@@ -427,6 +446,7 @@ async function loadPage(gen, ctx){
       offset = off + data.tracks.length;
     }
     $('more').hidden = offset >= total;
+    $('empty').textContent = emptyMessage(ctx);
     $('empty').hidden = total !== 0;
     if (total) $('more').textContent='Load more ('+offset.toLocaleString()+' of '+total.toLocaleString()+')';
   } finally { if (gen === listGen) pageLoading = false; }
@@ -435,6 +455,7 @@ function resetList(){
   listGen++; listCtx={q:query, folder, favOnly};
   offset=0; favTracks=null; pageLoading=false;
   $('fuzzyNote').hidden = true;
+  $('empty').hidden = true;
   $('list').innerHTML=''; loadPage(listGen, listCtx);
 }
 $('more').onclick=()=>loadPage(listGen, listCtx);

@@ -312,3 +312,14 @@ Andrew's personal library, for Andrew's devices only.
   pointing-hand cursor on desktop (rows are divs, so the
   button cursor rule never reached them), with a hover wash
   on devices that hover.
+- Favorites empty message (v1.2.28): the empty-list message now
+  matches why the list is empty. Picking Favorites clears the
+  search box, so the old hard-coded "Nothing matches. Try a
+  different search or folder." read as a failed search when the
+  real reason was no favorites on that device yet (favorites
+  live in each browser's localStorage, so the Mac list can be
+  empty while the phone's hearts are fine). Favorites now says
+  so and how to add one; search, folder, and empty-library
+  cases each get their own honest line, and a stale message no
+  longer flashes while the next list loads (Andrew, Dec 16,
+  2026).
