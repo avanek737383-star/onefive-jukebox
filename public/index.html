@@ -13,7 +13,7 @@
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin:0; padding:0; background:#14101f; color:#f2eefc;
     font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-  body { padding-bottom: 196px; }
+  body { padding-bottom: 214px; }
   header { padding: calc(env(safe-area-inset-top, 0px) + 14px) 16px 2px;
     text-align:center; }
   h1 { margin:0; font-size:26px; letter-spacing:.2px; white-space:nowrap; }
@@ -76,6 +76,11 @@
   #nowMeta { flex:1; min-width:0; }
   #nowTitle { font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #nowArtist { color:#b9aede; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  /* Queue source line (v1.2.13): says what list playback is walking
+     (search results / folder / Favorites) and where in it, so
+     autoplay never feels like it came from nowhere. */
+  #nowQueue { color:#8d81b8; font-size:11px; margin-top:1px; min-height:14px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #seekRow { display:flex; align-items:center; gap:10px; margin-top:8px; font-size:12px; color:#b9aede; }
   #seek { flex:1; accent-color:#ff5da2; }
   #controls { display:flex; align-items:center; justify-content:center; gap:14px; margin-top:6px; }
@@ -110,7 +115,7 @@
      it never drops away; pointer-events none so it can't eat taps,
      and it floats above the player bar, clear of the controls. */
   #toast { position:fixed; left:50%; z-index:60;
-    bottom:calc(216px + env(safe-area-inset-bottom));
+    bottom:calc(234px + env(safe-area-inset-bottom));
     transform:translate(-50%,12px) scale(.96);
     background:rgba(44,33,84,.96); color:#fff; padding:12px 22px;
     border:1px solid rgba(255,93,162,.55); border-radius:999px;
@@ -156,7 +161,8 @@
   <div id="now">
     <img id="nowArt" alt="">
     <div id="nowMeta"><div id="nowTitle">Pick a song</div>
-      <div id="nowArtist">Tap any track, or hit play to shuffle</div></div>
+      <div id="nowArtist">Tap any track, or hit play to shuffle</div>
+      <div id="nowQueue"></div></div>
     <select id="sleep" title="Sleep timer">
       <option value="0">Sleep: off</option><option value="15">15 min</option>
       <option value="30">30 min</option><option value="60">60 min</option>
@@ -189,6 +195,17 @@ const $ = id => document.getElementById(id);
 const audio = $('audio');
 let folder = '', query = '', offset = 0, total = 0, favOnly = false;
 let queue = [], queuePos = -1, shuffle = false, repeat = 0; // 0 off 1 all 2 one
+// Search autoplay (v1.2.13, Andrew Dec 15: "doesn't auto play from
+// the search results like Spotify"): the queue is a SNAPSHOT of the
+// exact list on screen when a track was tapped (listCtx, carried by
+// each row), not whatever the search box/folder happen to hold when
+// the tap lands -- a debounce race there could shrink the queue to
+// the one tapped song, so playback just stopped. listGen discards
+// stale list loads the same way. queueCtx is that snapshot for the
+// playing queue; queueAutoplay marks a one-result search expanded
+// with more by the same artist/shelf.
+let listCtx = {q:'', folder:'', favOnly:false}, listGen = 0;
+let queueCtx = null, queueAutoplay = false;
 let current = null, errorStreak = 0, sleepTimer = null;
 // iOS background playback, round 2 (v1.2.10, Andrew's Maps/watch test
 // Dec 15, 2026): round 1 (v1.2.6) preloaded the next track into a
@@ -268,7 +285,7 @@ $('folderSelect').onchange=e=>{
   folder = v.startsWith('folder:') ? v.slice(7) : '';
   resetList();
 };
-function rowEl(t){
+function rowEl(t, ctx){
   const row=document.createElement('div'); row.className='row'+(current&&current.id===t.id?' playing':'');
   row.dataset.id=t.id;
   const thumb=document.createElement('div'); thumb.className='thumb';
@@ -288,7 +305,7 @@ function rowEl(t){
     heart.classList.toggle('on', favs.has(t.id));
     localStorage.setItem('jukebox-favs', JSON.stringify([...favs])); };
   row.append(thumb, meta, dur, heart);
-  row.onclick=()=>playFromList(t);
+  row.onclick=()=>playFromList(t, ctx);
   return row;
 }
 // Every song list is alphabetical by visible title, persistently:
@@ -310,34 +327,71 @@ async function loadFavorites(){
   favTracks = tracks;
   return tracks;
 }
-async function loadPage(){
-  if (favOnly){
-    const tracks=await loadFavorites(); total=tracks.length;
-    const slice=tracks.slice(offset, offset+200);
-    slice.forEach(t=>$('list').appendChild(rowEl(t)));
-    offset += slice.length;
-  } else {
-    const p=new URLSearchParams({q:query, folder, limit:200, offset});
-    const data=await api('api/tracks?'+p);
-    total=data.total;
-    data.tracks.forEach(t=>{ rememberTrack(t); $('list').appendChild(rowEl(t)); });
-    offset += data.tracks.length;
-  }
-  $('more').hidden = offset >= total;
-  $('empty').hidden = total !== 0;
-  if (total) $('more').textContent='Load more ('+offset.toLocaleString()+' of '+total.toLocaleString()+')';
+let pageLoading = false;
+async function loadPage(gen, ctx){
+  gen = gen == null ? listGen : gen; ctx = ctx || listCtx;
+  if (pageLoading) return;
+  pageLoading = true;
+  const off = offset;
+  try {
+    if (ctx.favOnly){
+      const tracks=await loadFavorites();
+      if (gen !== listGen) return; // a newer list replaced this one
+      total=tracks.length;
+      const slice=tracks.slice(off, off+200);
+      slice.forEach(t=>{ rememberTrack(t);
+        $('list').appendChild(rowEl(t, ctx)); });
+      offset = off + slice.length;
+    } else {
+      const p=new URLSearchParams({q:ctx.q, folder:ctx.folder,
+                                   limit:200, offset:off});
+      const data=await api('api/tracks?'+p);
+      if (gen !== listGen) return;
+      total=data.total;
+      data.tracks.forEach(t=>{ rememberTrack(t);
+        $('list').appendChild(rowEl(t, ctx)); });
+      offset = off + data.tracks.length;
+    }
+    $('more').hidden = offset >= total;
+    $('empty').hidden = total !== 0;
+    if (total) $('more').textContent='Load more ('+offset.toLocaleString()+' of '+total.toLocaleString()+')';
+  } finally { if (gen === listGen) pageLoading = false; }
 }
-function resetList(){ offset=0; favTracks=null; $('list').innerHTML=''; loadPage(); }
-$('more').onclick=loadPage;
+function resetList(){
+  listGen++; listCtx={q:query, folder, favOnly};
+  offset=0; favTracks=null; pageLoading=false;
+  $('list').innerHTML=''; loadPage(listGen, listCtx);
+}
+$('more').onclick=()=>loadPage(listGen, listCtx);
 let searchTimer;
 $('search').addEventListener('input', e=>{ clearTimeout(searchTimer);
   searchTimer=setTimeout(()=>{ query=e.target.value.trim(); favOnly=false;
     syncFolderSelect(); resetList(); }, 300); });
 
-async function buildQueue(){
-  if (favOnly){ queue=(await loadFavorites()).map(t=>t.id); return; }
-  const p=new URLSearchParams({q:query, folder});
+async function buildQueue(ctx){
+  ctx = ctx || listCtx;
+  queueCtx = {...ctx}; queueAutoplay = false;
+  if (ctx.favOnly){ queue=(await loadFavorites()).map(t=>t.id); return; }
+  const p=new URLSearchParams({q:ctx.q, folder:ctx.folder});
   queue=(await api('api/ids?'+p)).ids;
+}
+function queueLabel(){
+  if (!queueCtx) return '';
+  if (queueCtx.favOnly) return '♥ Favorites';
+  if (queueCtx.q) return 'Search \u201c' + queueCtx.q + '\u201d' +
+    (queueAutoplay ? ' + autoplay' : '');
+  return queueCtx.folder || 'All songs';
+}
+function updateQueueInfo(){
+  $('nowQueue').textContent = queue.length && queuePos >= 0
+    ? 'Queue: ' + queueLabel() + ' · ' + (queuePos+1) + ' of ' + queue.length
+    : '';
+}
+// A search queue autoplays through its results and wraps to the top
+// instead of stopping at the last result (Spotify-style); folder /
+// All / Favorites queues still stop at the end unless Repeat All.
+function queueWraps(){
+  return queue.length > 1 && (repeat === 1 || !!(queueCtx && queueCtx.q));
 }
 function setPlaybackState(state){
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = state;
@@ -383,7 +437,7 @@ function prepareUpcoming(){
   if (shuffle){ if (queue.length < 2) return;
     do { pos = Math.floor(Math.random()*queue.length); } while (pos === queuePos);
   } else pos = queuePos + 1;
-  if (pos >= queue.length){ if (repeat === 1) pos = 0; else return; }
+  if (pos >= queue.length){ if (queueWraps()) pos = 0; else return; }
   const forPos = queuePos, id = queue[pos];
   upcomingPos = pos; // claim the slot so 'ended' knows where it lands
   const ctrl = ('AbortController' in window) ? new AbortController() : null;
@@ -413,10 +467,26 @@ function prepareUpcoming(){
   else api('api/track/' + id).then(haveTrack)
     .catch(()=>{ if (upcomingPos === pos) upcomingPos = null; });
 }
-async function playFromList(t){
-  await buildQueue();
+async function playFromList(t, ctx){
+  await buildQueue(ctx);
   queuePos=queue.indexOf(t.id);
-  if (queuePos<0){ queue=[t.id]; queuePos=0; }
+  // Tapped track missing from its own list's ids (library changed
+  // under us): keep the rest of the results queued behind it
+  // instead of collapsing to a one-song queue that just stops.
+  if (queuePos<0){ queue.unshift(t.id); queuePos=0; }
+  // One-result search: queue more by the same artist (or the same
+  // shelf) behind it NOW, while foreground prefetch can fetch the
+  // next song's bytes -- autoplay with no background network load.
+  if (queueCtx && queueCtx.q && queue.length < 2){
+    try {
+      const rel = t.artist ? {q:t.artist, folder:''}
+                           : {q:'', folder:t.folder || ''};
+      const ids=(await api('api/ids?'+new URLSearchParams(rel))).ids
+        .filter(id=>id!==t.id);
+      if (ids.length){ queue=[t.id, ...ids]; queuePos=0;
+        queueAutoplay=true; }
+    } catch(e){}
+  }
   playTrack(t);
 }
 async function playAt(pos){
@@ -444,6 +514,7 @@ function playTrack(t, keepErrorStreak){
   tryPlay();
   $('nowTitle').textContent=t.title||t.filename;
   $('nowArtist').textContent=[t.artist||'Unknown artist',t.album||t.folder].filter(Boolean).join(' · ');
+  updateQueueInfo();
   $('nowArt').src=t.art?('api/art/'+t.id):'';
   $('nowArt').style.visibility=t.art?'visible':'hidden';
   document.querySelectorAll('.row').forEach(r=>
@@ -466,7 +537,8 @@ function playTrack(t, keepErrorStreak){
 function next(auto){
   if (auto && repeat===2){ audio.currentTime=0; wantPlaying=true; tryPlay(); return; }
   if (!queue.length) return;
-  if (auto && repeat===0 && !shuffle && queuePos>=queue.length-1){
+  if (auto && repeat===0 && !shuffle && queuePos>=queue.length-1
+      && !queueWraps()){
     wantPlaying=false; pendingPlay=false; setPlaybackState('none');
     $('playBtn').textContent='▶'; return; }
   // Synchronous advance into the preloaded track: no fetch between

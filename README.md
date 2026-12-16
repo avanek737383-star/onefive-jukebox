@@ -158,6 +158,19 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   search results, the playback queue, and Favorites are now
   persistently A-Z by visible title on every Load-more page
   ("The ..." files under T, where it is seen; numbers natural).
+- Search autoplay (v1.2.13): Andrew asked why playback did not
+  continue through the search results like Spotify (Dec 15, 2026).
+  The queue now snapshots the exact list that was tapped (each row
+  carries its search/folder/Favorites context; stale list loads are
+  discarded), so a search-box debounce race cannot shrink it to the
+  one tapped song. A search queue plays through its results in A-Z
+  order and wraps to the top instead of stopping at the last
+  result; a one-result search queues more by the same artist (or
+  the same shelf) behind it, fetched while still foreground so
+  background advance keeps working. Folder / All / Favorites queues
+  still stop at the end unless Repeat All, and shuffle still
+  shuffles within whichever list is queued. The player shows the
+  queue source and position ("Queue: Search ... · 3 of 14").
 - No wake-lock or fullscreen controls of its own — the Service
   Launcher's master Awake toggle covers it, per fleet convention.
 

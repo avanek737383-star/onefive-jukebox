@@ -347,6 +347,15 @@ class JukeboxTest(unittest.TestCase):
         self.assertEqual(data["tracks"][0]["artist"], "Test Artist")
         status, _, body = self.get("/api/ids?folder=Workout%20Music")
         self.assertEqual(json.loads(body)["total"], 1)
+        # Search queue ids (v1.2.13): /api/ids honors q exactly like
+        # /api/tracks, so tapping a search result queues the search
+        # results themselves, in the same A-Z order.
+        status, _, body = self.get("/api/ids?q=test+song")
+        ids_data = json.loads(body)
+        self.assertEqual(ids_data["total"], 1)
+        self.assertEqual(ids_data["ids"], [data["tracks"][0]["id"]])
+        status, _, body = self.get("/api/ids?q=test")
+        self.assertEqual(json.loads(body)["total"], 1)
 
     def test_range_stream(self):
         tid = next(iter(server.TRACKS))
@@ -444,6 +453,20 @@ class JukeboxTest(unittest.TestCase):
         # visible title client-side, not heart-tap order.
         self.assertIn(b"loadFavorites", body)
         self.assertIn(b"tracks.sort(byTitle)", body)
+        # Search autoplay (v1.2.13): queue snapshots the tapped
+        # list's context (listCtx carried per row, listGen discards
+        # stale loads), search queues wrap to the top instead of
+        # stopping (queueWraps), a one-result search expands with
+        # same-artist/shelf autoplay, and the player shows the queue
+        # source + position (#nowQueue).
+        self.assertIn(b'id="nowQueue"', body)
+        self.assertIn(b"let listCtx", body)
+        self.assertIn(b"playFromList(t, ctx)", body)
+        self.assertIn(b"async function buildQueue(ctx)", body)
+        self.assertIn(b"function queueWraps()", body)
+        self.assertIn(b"queueAutoplay=true", body)
+        self.assertIn(b"updateQueueInfo()", body)
+        self.assertIn(b"queue.unshift(t.id)", body)
 
     def test_favicon_and_manifest_icons(self):
         for path, ctype in (("/favicon.svg", "image/svg+xml"),
