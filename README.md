@@ -428,3 +428,20 @@ Andrew's personal library, for Andrew's devices only.
   so it wears the Wii Sports sleeve rather than the placeholder,
   and the Lensko EDM singles fetch their real iTunes single
   covers by cleaned title.
+- Compilation sleeves + same-song double-click (v1.2.40):
+  Skillet "Hero" wore a Promo Only compilation cover and
+  Matchbox Twenty "3 A.M." wore a KISA volume cover (Andrew,
+  Dec 16, 2026) -- and the generic pass was wider: 116 tracks
+  sat in known various-artist compilation series (Promo Only,
+  KISA, NOW, WOW/Bravo hits, Radio 538 Hitzone, samplers and
+  friends). Those sleeves are never served now; real art is
+  fetched by exact artist+title, the compilation name no
+  longer displays as the song's album, and Hero / 3 A.M. name
+  their canonical albums (Awake / Yourself or Someone Like
+  You) presentation-side, files untouched. An artist's own
+  Greatest Hits and soundtrack covers stay. The duplicate
+  "01 Hero (1).m4a" (identical decoded audio) was removed
+  with a backup kept outside the library. Clicking the song
+  that is already loading/starting is now ignored instead of
+  cancelling and restarting it a couple of seconds in; once
+  it has loaded, clicking it again restarts it as before.

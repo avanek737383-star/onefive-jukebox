@@ -91,6 +91,54 @@ GENERIC_ARTIST_RE = re.compile(
 GENERIC_ALBUM_RE = re.compile(
     r"^(non)?studymusic(notai|ai)?\d*$", re.IGNORECASE)
 
+# Various-artist compilation series whose embedded cover is the
+# compilation's generic sleeve, not the song's album art (Andrew,
+# Dec 16, 2026: Skillet "Hero" wore Promo Only pink circles and
+# Matchbox Twenty "3 A.M." wore a KISA volume cover; audited 116
+# tracks in these series before the duplicate Hero was removed).
+# Deliberately narrow: an artist's own Greatest Hits / Best Of /
+# Collection and soundtrack albums keep their real covers. For
+# these tracks the compilation sleeve is never served; real art
+# is fetched by exact artist+title instead, files untouched.
+COMPILATION_ALBUM_RE = re.compile(
+    r"^(?:promo only\b|kisa,|now that[\u2019']s what i call|"
+    r"wow hits \d{4}\b|bravo(?:: the hits| hits)\b|"
+    r"radio 538: hitzone|top hits usa\b|ytv big fun party mix|"
+    r"x \d{4}: \d+ christian rock hits|hits for kids\b|"
+    r"creamfields \d{4}\b|juno awards \d{4}\b|"
+    r"country hits \d{4}\b|smash hits(?::|\b)|"
+    r"absolute smash hits\b|just the hits \d{4}\b|"
+    r"the essential pop sampler\b|"
+    r"simply groovy: new music sampler\b|"
+    r"paste magazine sampler\b|career sampler\b|"
+    r"sampler(?: \d+)?$|the playlist: kids party\b|"
+    r"100% hits\b|hits of the nineties\b|"
+    r"superstar country hits\b|hot wheels hot hits\b|"
+    r"latest & greatest r&b hits\b|"
+    r"essential r&b:.*\bhits\b|best of y2k hits\b|"
+    r"70s hits:|101 ultimate 80s\b|"
+    r"\u00f63 greatest hits \d+\b|greatest hits \d{4}\b|"
+    r"christmas greatest hits\b)",
+    re.IGNORECASE)
+
+
+def is_compilation_album(album):
+    return bool(album and COMPILATION_ALBUM_RE.search(album.strip()))
+
+
+def compilation_album(track):
+    return bool(track.get("compilation_album")
+                or is_compilation_album(track.get("album", "")))
+
+
+def needs_real_art(track):
+    """Embedded art must not be served: stamped playlist cover,
+    various-artist compilation sleeve, or a curated override
+    naming the canonical album (Hero -> Awake, 3 A.M. ->
+    Yourself or Someone Like You)."""
+    return bool(track.get("stamped_art") or track.get("replace_art")
+                or compilation_album(track))
+
 # The two stamped playlist covers themselves, by SHA-256 of the
 # embedded image bytes (audited Dec 15, 2026 across every generic
 # track without real art): the eagle/flag cover stamped on 320
@@ -212,6 +260,20 @@ DISPLAY_OVERRIDES = {
     ("VGM - Full", "Super Mario Wonder - OST 2.mp3"):
         {"title": "Super Mario Bros. Wonder OST",
          "artist": "Nintendo", "album": ""},
+    # Compilation-sleeve tracks with a known canonical album
+    # (Andrew, Dec 16, 2026): the files are tagged to Promo Only /
+    # KISA compilations, so display and art lookup use the real
+    # album instead. replace_art keeps the compilation sleeve
+    # from ever being served while the real cover is fetched.
+    ("PVIII - C", "01 Hero.m4a"):
+        {"title": "Hero", "artist": "Skillet", "album": "Awake",
+         "album_artist": "Skillet", "generic_artist": True,
+         "replace_art": True},
+    ("PVIII - S", "03 3 am.m4a"):
+        {"title": "3 A.M.", "artist": "Matchbox Twenty",
+         "album": "Yourself or Someone Like You",
+         "album_artist": "Matchbox Twenty", "generic_artist": True,
+         "replace_art": True},
 }
 
 
@@ -506,6 +568,7 @@ def scan_library():
                 "album_artist": "", "generic_artist": False,
                 "genre": folder, "duration": None, "art": False,
                 "embedded_art": False, "stamped_art": False,
+                "compilation_album": False, "replace_art": False,
                 "art_from": "",
                 "indexed": False,
             }
@@ -626,6 +689,8 @@ def read_tags(track):
         # dropping it keys artwork lookup by song instead of grouping
         # every track by one artist under the label.
         meta["album"] = "" if is_generic_album(album) else album
+        if is_compilation_album(album):
+            meta["compilation_album"] = True
         genre = _first(tags, ["TCON", "\xa9gen", "genre", "GENRE"])
         if genre:
             meta["tag_genre"] = genre
@@ -652,7 +717,7 @@ def read_tags(track):
         (track.get("folder", ""), track.get("filename", "")))
     if override:
         meta.update(override)
-    meta["v"] = 5
+    meta["v"] = 6
     return {k: v for k, v in meta.items() if v not in ("", None, False)}
 
 
@@ -700,6 +765,8 @@ def enriched_art_path(track):
     if is_generic_artist(artist):
         artist = track.get("artist", "")
     album = track.get("album", "")
+    if compilation_album(track) and not track.get("replace_art"):
+        album = ""  # key by song, never by compilation sleeve
     if not artist:
         return None
     if album:
@@ -722,7 +789,7 @@ def apply_borrowed_art(tracks):
     library often has it). Files are never touched. Returns count."""
     donors = {}
     for t in tracks:
-        if t.get("embedded_art") and not t.get("stamped_art") \
+        if t.get("embedded_art") and not needs_real_art(t) \
                 and not uses_generated_ai_cover(t) \
                 and t.get("artist") and t.get("album"):
             key = (norm_text(primary_artist(t["artist"])),
@@ -735,7 +802,7 @@ def apply_borrowed_art(tracks):
         # the eagle/flag covers themselves are never borrowed; a
         # generic-labelled track with a genuine cover keeps it).
         if uses_generated_ai_cover(t) \
-                or (t.get("art") and not t.get("stamped_art")) \
+                or (t.get("art") and not needs_real_art(t)) \
                 or not t.get("artist") or not t.get("album"):
             continue
         donor = donors.get((norm_text(primary_artist(t["artist"])),
@@ -801,6 +868,8 @@ def fetch_album_art(track):
     album = track.get("album", "")
     if vgm_art_key(track):
         return fetch_vgm_art(track)
+    if compilation_album(track) and not track.get("replace_art"):
+        album = ""  # exact song lookup, not the compilation
     url = ""
     if artist and album:
         url = choose_artwork(
@@ -1494,7 +1563,7 @@ def enrich_art():
     for track in tracks:
         if uses_generated_ai_cover(track):
             continue
-        if track.get("art") and not track.get("stamped_art"):
+        if track.get("art") and not needs_real_art(track):
             continue
         path = enriched_art_path(track)
         if path:
@@ -1585,9 +1654,13 @@ def indexer():
             track["embedded_art"] = bool(meta.get("art"))
             track["art_hash"] = meta.get("art_hash", "")
             track["stamped_art"] = bool(meta.get("stamped_art"))
+            track["compilation_album"] = bool(
+                meta.get("compilation_album")
+                or is_compilation_album(track.get("album", "")))
+            track["replace_art"] = bool(meta.get("replace_art"))
             if meta.get("tag_genre"):
                 track["tag_genre"] = meta["tag_genre"]
-            if stamped_art_suppressed(track):
+            if stamped_art_suppressed(track) or needs_real_art(track):
                 track["art"] = False
             if has_enriched_art(track):
                 track["art"] = True
@@ -1614,11 +1687,17 @@ def public_track(t):
         out["album_artist"] = ""
     if is_generic_album(out.get("album") or ""):
         out["album"] = ""
+    if compilation_album(t) and not t.get("replace_art"):
+        # The compilation name is provenance in the file, not the
+        # song's album; the player falls back to the shelf name.
+        out["album"] = ""
     # Generated AI covers live at the same /api/art/<id> URL the
     # shared embedded cover used to; art_v busts the browser's
     # day-long art cache so the new cover shows immediately.
+    # Compilation-sleeve replacements get their own buster.
     out["art_v"] = (AI_COVER_VERSION
                     if uses_generated_ai_cover(t)
+                    else "c1" if needs_real_art(t)
                     else "vgm1" if vgm_art_key(t) and t.get("art")
                     else "")
     if curated_art_path(t):
@@ -2111,9 +2190,10 @@ class Handler(BaseHTTPRequestHandler):
         source = track
         if track.get("art_from") and track["art_from"] in TRACKS:
             source = TRACKS[track["art_from"]]
-        elif stamped_art_suppressed(track):
-            # Never serve a stamped playlist cover, Study shelf
-            # included; placeholder until real art is fetched.
+        elif needs_real_art(track):
+            # Never serve a stamped playlist cover or a various-
+            # artist compilation sleeve; placeholder until the
+            # real cover is fetched/borrowed.
             return self.send_json({"error": "no art"}, 404)
         data, mime = embedded_art(source)
         if not data or hashlib.sha256(data).hexdigest() \

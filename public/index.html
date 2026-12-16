@@ -392,6 +392,16 @@ let scrubbing = false, scrubTarget = null, scrubTrackId = null;
 // is that in-flight tap; a newer tap (or Next/Previous/pause)
 // supersedes it, so a stale load can never switch late.
 let pendingLoad = null; // {id, token, abort}
+// Same-song double-click guard (Andrew, Dec 16, 2026): clicking
+// the song that is already loading/starting must be ignored --
+// it used to cancel and restart the load, so the song hopped
+// back to the beginning a couple of seconds in. Once it has
+// loaded (canplay), clicking it again restarts it, as before.
+let startingTrackId = null;
+function sameTapLoading(t){
+  return !!t && ((pendingLoad && pendingLoad.id === t.id)
+    || (startingTrackId === t.id && current && current.id === t.id));
+}
 const trackCache = new Map(); // id -> track object (sync prev/next)
 const blobCache = new Map();  // id -> object URL (current+next+recent)
 const BLOB_MAX_BYTES = 48 * 1024 * 1024; // huge WAV/FLAC: network fallback
@@ -726,6 +736,7 @@ function cancelPendingLoad(){
 // playback switches to the blob. Failure keeps the current song
 // playing and says so -- no silent half-switch.
 async function loadThenPlay(t, data){
+  if (sameTapLoading(t)) return;
   cancelPendingLoad();
   const token = (loadThenPlay._n = (loadThenPlay._n || 0) + 1);
   const ctrl = ('AbortController' in window) ? new AbortController() : null;
@@ -784,7 +795,9 @@ async function loadThenPlay(t, data){
   }
 }
 async function playFromList(t, ctx){
+  if (sameTapLoading(t)) return;
   const data = await buildQueueData(ctx);
+  if (sameTapLoading(t)) return; // second click while queue built
   // Tapped track missing from its own list's ids (library changed
   // under us): keep the rest of the results queued behind it
   // instead of collapsing to a one-song queue that just stops.
@@ -808,6 +821,7 @@ async function playAt(pos){
 }
 function playTrack(t, keepErrorStreak){
   const sameTrack = current && current.id === t.id;
+  startingTrackId = t.id;
   current=t; rememberTrack(t); if (!keepErrorStreak) errorStreak=0;
   wantPlaying=true; pendingPlay=false; playRetries=0;
   recovering=false; stallRetries=0;
@@ -842,7 +856,8 @@ function playTrack(t, keepErrorStreak){
       title:t.title||t.filename, artist:t.artist||'ONEFIVE Jukebox',
       album:t.album||t.folder,
       artwork:t.art?[{src:new URL(artUrl(t, true), location.href).href,
-        sizes:'600x600', type:t.art_v?'image/png':'image/jpeg'}]:[]});
+        sizes:'600x600',
+        type:/^\d+$/.test(t.art_v||'')?'image/png':'image/jpeg'}]:[]});
   }
   // Start fetching the NEXT song's bytes right now, while we are most
   // likely still foreground — not seconds later on a timer iOS can
@@ -900,13 +915,19 @@ $('sleep').onchange=e=>{ clearTimeout(sleepTimer);
     mins*60000); toast('Sleeping in '+mins+' minutes'); } };
 audio.addEventListener('play',()=>{ $('playBtn').textContent='⏸';
   setPlaybackState('playing'); updatePositionState(); });
+audio.addEventListener('canplay',()=>{
+  if (current && startingTrackId === current.id)
+    startingTrackId = null; // loaded: a fresh click may restart
+});
 audio.addEventListener('playing',()=>{ recovering=false;
+  if (current && startingTrackId === current.id)
+    startingTrackId = null;
   pendingPlay=false; playRetries=0; lastProgressAt=Date.now();
   setPlaybackState('playing');
   // Safety net only: playTrack already kicked the next-song fetch.
   if (wantPlaying && upcomingPos === null) prepareUpcoming(); });
 audio.addEventListener('pause',()=>{ $('playBtn').textContent='▶';
-  if (!wantPlaying) pendingPlay=false;
+  if (!wantPlaying){ pendingPlay=false; startingTrackId = null; }
   setPlaybackState('paused'); updatePositionState(); });
 audio.addEventListener('loadedmetadata',updatePositionState);
 audio.addEventListener('ended',()=>{
@@ -937,6 +958,7 @@ function recoverStall(){
   setTimeout(()=>{ recovering=false; }, 20000);
 }
 audio.addEventListener('error',()=>{
+  startingTrackId = null;
   if (!current || recovering || !audio.src) return;
   if (audio.error && audio.error.code === 1) return; // MEDIA_ERR_ABORTED
   // A prefetched blob iOS refuses to decode gets one network retry

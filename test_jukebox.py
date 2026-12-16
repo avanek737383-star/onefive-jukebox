@@ -389,6 +389,92 @@ class JukeboxTest(unittest.TestCase):
             "album_artist": ""})
         self.assertEqual(a, b)
         self.assertTrue(a.endswith("vgm-mario-kart-wii.jpg"))
+    def test_compilation_album_art_and_overrides(self):
+        # Various-artist compilation sleeves are not album art
+        # (Andrew, Dec 16, 2026: Promo Only Hero, KISA 3 A.M.).
+        for album in ("Promo Only: Modern Rock Radio, May 2010",
+                      "KISA, Volume 8: Fresh Music",
+                      "Now That\u2019s What I Call Music! 32",
+                      "WOW Hits 2015", "Bravo Hits 73",
+                      "Radio 538: Hitzone 52",
+                      "X 2005: 17 Christian Rock Hits!",
+                      "The Essential Pop Sampler"):
+            self.assertTrue(server.is_compilation_album(album), album)
+        # An artist's own hits/collection/soundtrack covers and
+        # ordinary albums (Kutless Believer) are real art.
+        for album in ("Greatest Hits", "Believer",
+                      "Alice in Chains Greatest Hits",
+                      "Forrest Gump: The Soundtrack",
+                      "The Beginning: A Kutless Anthology"):
+            self.assertFalse(server.is_compilation_album(album), album)
+        hero = server.DISPLAY_OVERRIDES[("PVIII - C", "01 Hero.m4a")]
+        self.assertEqual(hero["album"], "Awake")
+        self.assertTrue(hero["replace_art"])
+        am = server.DISPLAY_OVERRIDES[("PVIII - S", "03 3 am.m4a")]
+        self.assertEqual(am["album"], "Yourself or Someone Like You")
+        self.assertTrue(am["replace_art"])
+        # Compilation tracks key art by song, never by sleeve;
+        # curated canonical albums key by artist+album.
+        comp = {"artist": "Someone", "album_artist": "",
+                "album": "Promo Only: Country Radio, July 2009",
+                "title": "Song", "compilation_album": True}
+        song = dict(comp, album="")
+        self.assertEqual(server.enriched_art_path(comp),
+                         server.enriched_art_path(song))
+        self.assertNotEqual(
+            server.enriched_art_path(
+                {"artist": "Skillet", "album_artist": "Skillet",
+                 "album": "Awake", "title": "Hero",
+                 "compilation_album": True, "replace_art": True}),
+            server.enriched_art_path(
+                {"artist": "Skillet", "album_artist": "Skillet",
+                 "album": "", "title": "Hero"}))
+        # Public payload hides the compilation name and busts the
+        # day-long art cache; canonical/ordinary albums stay.
+        out = server.public_track(comp)
+        self.assertEqual(out["album"], "")
+        self.assertEqual(out["art_v"], "c1")
+        out = server.public_track(
+            {"artist": "Skillet", "album": "Awake",
+             "album_artist": "Skillet", "compilation_album": True,
+             "replace_art": True})
+        self.assertEqual(out["album"], "Awake")
+        self.assertEqual(out["art_v"], "c1")
+        out = server.public_track(
+            {"artist": "Kutless", "album": "Believer",
+             "album_artist": ""})
+        self.assertEqual(out["album"], "Believer")
+        self.assertEqual(out["art_v"], "")
+        # A compilation sleeve never donates art; a canonical-
+        # album recipient can borrow a sibling's real cover.
+        tracks = [
+            {"id": "donor", "artist": "Skillet", "album": "Awake",
+             "art": True, "embedded_art": True},
+            {"id": "hero", "artist": "Skillet", "album": "Awake",
+             "art": True, "embedded_art": True,
+             "compilation_album": True, "replace_art": True},
+            {"id": "compdonor", "artist": "Someone",
+             "album": "Promo Only: Country Radio, July 2009",
+             "art": True, "embedded_art": True,
+             "compilation_album": True},
+            {"id": "comprecip", "artist": "Someone",
+             "album": "Promo Only: Country Radio, July 2009",
+             "art": False, "embedded_art": False,
+             "compilation_album": True},
+        ]
+        self.assertEqual(server.apply_borrowed_art(tracks), 1)
+        self.assertEqual(tracks[1]["art_from"], "donor")
+        self.assertNotIn("art_from", tracks[3])
+        # Cached override entries from before v6 re-read so the
+        # canonical album/replace_art actually apply.
+        track = {"mtime": 5, "size": 10, "folder": "PVIII - C",
+                 "filename": "01 Hero.m4a"}
+        self.assertFalse(server.cache_usable(
+            {"mtime": 5, "size": 10,
+             "meta": {"artist": "Skillet", "v": 5}}, track))
+        self.assertTrue(server.cache_usable(
+            {"mtime": 5, "size": 10,
+             "meta": dict(hero, v=6)}, track))
 
     def test_nonstudymusicnotai_stamp(self):
         # PVIII shelves (renamed from PVII Dec 15, 2026): "NonStudyMusicNotAI" artist + "NonStudyMusic"
@@ -830,6 +916,17 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"showNextLoad(t, 100)", body)
         self.assertIn(b"if (pendingLoad) return;", body)
         self.assertIn(b"loadThenPlay(t, data);", body)
+        # Same-song double-click (v1.2.40, Andrew Dec 16, 2026):
+        # clicking the song already loading/starting is ignored
+        # instead of cancelling and restarting it a couple of
+        # seconds in; canplay clears the guard so a later click
+        # restarts the loaded song as before.
+        self.assertIn(b"let startingTrackId = null;", body)
+        self.assertIn(b"function sameTapLoading(t)", body)
+        self.assertIn(b"if (sameTapLoading(t)) return;", body)
+        self.assertIn(b"startingTrackId = t.id;", body)
+        self.assertIn(b"audio.addEventListener('canplay'", body)
+        self.assertIn(b"startingTrackId = null; // loaded", body)
         # Percent + cursor (v1.2.27): the percent lives in its
         # own span so a long title cannot ellipsize it off the
         # pill, and song rows (divs, not buttons) show the
