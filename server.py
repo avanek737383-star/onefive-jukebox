@@ -459,10 +459,19 @@ CURATED_ART_PATTERNS = [
     (re.compile(r"breath[\s_-]*of[\s_-]*the[\s_-]*wild|\bbotw\b",
                 re.I),
      "breath-of-the-wild.jpg"),
+    # Tears of the Kingdom (Andrew supplied the box art Dec 16,
+    # 2026, already square, while AGY merges the OST playlist
+    # into one file): pattern-keyed so it applies automatically
+    # when that file is shelved, whatever it is named, and to
+    # any individual TOTK tracks added later. Breath of the
+    # Wild and other Zelda tracks do not match.
+    (re.compile(r"tears[\s_-]*of[\s_-]*the[\s_-]*kingdom|\btotk\b",
+                re.I),
+     "tears-of-the-kingdom.jpg"),
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "17"
+CURATED_ART_VERSION = "18"
 
 
 def curated_art_path(track):

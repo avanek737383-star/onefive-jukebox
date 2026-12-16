@@ -594,3 +594,11 @@ Andrew's personal library, for Andrew's devices only.
   and applies automatically when the merged OST is shelved,
   whatever it is named. Tears of the Kingdom keeps its own
   cover. Presentation-side; audio files untouched.
+
+- Tears of the Kingdom cover art (v1.2.61): Andrew supplied
+  the box art himself (Dec 16, 2026, already square) while
+  AGY was still merging the OST playlist into one file, so
+  it is pattern-keyed in the curated covers/ map and applies
+  automatically when the merged OST is shelved, whatever it
+  is named. Breath of the Wild keeps its own cover.
+  Presentation-side; audio files untouched.
