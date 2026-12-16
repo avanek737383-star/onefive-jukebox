@@ -712,6 +712,21 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"function knownDuration()", body)
         self.assertIn(b"audio.currentTime < dur - 5", body)
         self.assertIn(b"Math.abs(audio.currentTime - lastTime) > 0.25", body)
+        # Scrub time (v1.2.25): dragging the seek bar previews the
+        # target in the elapsed label live and commits on release;
+        # timeupdate must not stomp the preview/thumb back to the
+        # old clock (scrubbing 15:44 -> 13:22 still read 15:44).
+        self.assertIn(b"let scrubbing = false", body)
+        self.assertIn(b"function previewSeek()", body)
+        self.assertIn(b"$('cur').textContent = fmt(scrubTarget)", body)
+        self.assertIn(b"if (scrubbing) return;", body)
+        self.assertIn(b"seekEl.addEventListener('input', previewSeek)", body)
+        self.assertIn(b"seekEl.addEventListener('change'", body)
+        self.assertIn(b"audio.currentTime = Math.min(target, audio.duration)",
+                      body)
+        self.assertIn(b"seekEl.addEventListener('pointercancel'", body)
+        self.assertIn(b"seekEl.addEventListener('pointerup'", body)
+        self.assertIn(b"audio.addEventListener('seeked'", body)
         self.assertIn(b"playbackState", body)
         self.assertIn(b"wantPlaying", body)
         # Compact header (v1.2.8): short title shares the launcher

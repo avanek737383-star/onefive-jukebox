@@ -182,7 +182,7 @@
     </select>
   </div>
   <div id="seekRow"><span id="cur">0:00</span>
-    <input type="range" id="seek" min="0" max="1000" value="0">
+    <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Seek">
     <span id="dur">0:00</span></div>
   <div id="controls">
     <button class="ctl" id="shuffleBtn" title="Shuffle" aria-pressed="false">🔀</button>
@@ -239,6 +239,7 @@ let upcomingReady = false, upcomingAbort = null;
 // which made lock-screen/watch play a dead end.
 let pendingPlay = false, playRetries = 0, blobRetriedFor = null;
 let lastProgressAt = Date.now(), lastTime = 0, stallRetries = 0, recovering = false;
+let scrubbing = false, scrubTarget = null, scrubTrackId = null;
 const trackCache = new Map(); // id -> track object (sync prev/next)
 const blobCache = new Map();  // id -> object URL (current+next+recent)
 const BLOB_MAX_BYTES = 48 * 1024 * 1024; // huge WAV/FLAC: network fallback
@@ -535,6 +536,7 @@ function playTrack(t, keepErrorStreak){
   wantPlaying=true; pendingPlay=false; playRetries=0;
   recovering=false; stallRetries=0;
   lastTime=0; lastProgressAt=Date.now();
+  scrubbing=false; scrubTarget=null; scrubTrackId=null;
   // Starting the prefetched track early: let its blob fetch finish
   // into the cache (stall recovery can use it) instead of aborting.
   if (upcomingTrack && upcomingTrack.id === t.id) upcomingAbort = null;
@@ -709,16 +711,78 @@ audio.addEventListener('timeupdate',()=>{
   if (Math.abs(audio.currentTime - lastTime) > 0.25){
     lastTime=audio.currentTime; lastProgressAt=Date.now(); }
   updatePositionState();
+  // While Andrew is dragging the scrubber, the label/thumb belong
+  // to his finger, not to the still-playing clock: timeupdate must
+  // not stomp the preview back to the old position (15:44 stayed
+  // on screen while scrubbing to 13:22, Dec 16, 2026).
+  if (scrubbing) return;
   $('cur').textContent=fmt(audio.currentTime);
   const dur = knownDuration();
   $('dur').textContent=fmt(dur || null);
   if (dur) $('seek').value=Math.round(1000*audio.currentTime/dur);
 });
-$('seek').addEventListener('input',e=>{
+// Scrubbing (v1.2.25): dragging the seek bar previews the target
+// time live in the elapsed label, and the seek itself commits on
+// release ('change'). The old input handler set currentTime but
+// never touched the label, and timeupdate kept rewriting the
+// thumb from the old clock, so scrubbing from 15:44 to 13:22
+// still read 15:44 (Andrew, Dec 16, 2026). Preview-then-commit
+// also avoids hammering the element with seeks mid-drag.
+const seekEl = $('seek');
+function previewSeek(){
+  if (!current) return null;
+  const dur = knownDuration();
+  if (!dur) return null;
+  if (!scrubbing || !scrubTrackId) scrubTrackId = current.id;
+  scrubbing = true;
+  scrubTarget = dur * Number(seekEl.value) / 1000;
+  $('cur').textContent = fmt(scrubTarget);
+  $('dur').textContent = fmt(dur);
+  return scrubTarget;
+}
+function restoreSeekUi(){
+  scrubbing = false; scrubTarget = null; scrubTrackId = null;
+  $('cur').textContent = fmt(audio.currentTime);
+  const dur = knownDuration();
+  $('dur').textContent = fmt(dur || null);
+  if (dur) seekEl.value = Math.round(1000 * audio.currentTime / dur);
+}
+seekEl.addEventListener('pointerdown', ()=>{
+  scrubbing = true;
+  scrubTrackId = current && current.id;
+});
+seekEl.addEventListener('input', previewSeek);
+seekEl.addEventListener('change', ()=>{
+  const trackId = scrubTrackId;
+  const target = previewSeek();
+  const sameTrack = !!(current && trackId && current.id === trackId);
+  scrubbing = false; scrubTarget = null; scrubTrackId = null;
+  if (target == null || !sameTrack){ restoreSeekUi(); return; }
   // Only seek when the element has a real (finite) duration: on a
   // live pipe currentTime= would restart the stream from 0.
-  if (isFinite(audio.duration) && audio.duration)
-    audio.currentTime=audio.duration*e.target.value/1000; });
+  if (isFinite(audio.duration) && audio.duration){
+    audio.currentTime = Math.min(target, audio.duration);
+    lastTime = audio.currentTime; lastProgressAt = Date.now();
+    $('cur').textContent = fmt(audio.currentTime);
+    updatePositionState();
+  } else restoreSeekUi();
+});
+seekEl.addEventListener('pointercancel', ()=>{
+  if (scrubbing) restoreSeekUi();
+});
+// A press that never moves the thumb fires no input/change, which
+// would leave scrubbing stuck on and freeze the label: if 'change'
+// has not claimed the release by the next tick, restore the UI.
+seekEl.addEventListener('pointerup', ()=>{
+  setTimeout(()=>{ if (scrubbing) restoreSeekUi(); }, 0);
+});
+audio.addEventListener('seeked', ()=>{
+  if (scrubbing) return;
+  $('cur').textContent = fmt(audio.currentTime);
+  const dur = knownDuration();
+  if (dur) seekEl.value = Math.round(1000 * audio.currentTime / dur);
+  updatePositionState();
+});
 // Watch / lock-screen / Dynamic Island controls (v1.2.20): Andrew's
 // Watch showed only play/pause flanked by -10s/+10s, no previous/
 // next (Dec 15, 2026). Two iOS traps caused that: (1) when both the

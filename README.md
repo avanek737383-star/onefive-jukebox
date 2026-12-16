@@ -286,3 +286,12 @@ Andrew's personal library, for Andrew's devices only.
   the near-miss landed. Static lists (All songs, folders,
   Favorites) stay alphabetical, and the search queue follows
   the displayed ranked order.
+- Scrub time preview (v1.2.25): dragging the seek bar now shows
+  the target time in the elapsed label as you scrub, and the seek
+  commits on release. The old handler set currentTime without
+  touching the label while timeupdate kept rewriting the thumb
+  from the old clock, so scrubbing from 15:44 to 13:22 still read
+  15:44 (Andrew, Dec 16, 2026). While scrubbing, timeupdate no
+  longer stomps the preview; a cancelled drag restores the real
+  position, and the live-pipe guard (no seek without a finite
+  element duration) is unchanged.
