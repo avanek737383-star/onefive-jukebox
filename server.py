@@ -274,6 +274,15 @@ DISPLAY_OVERRIDES = {
          "album": "Yourself or Someone Like You",
          "album_artist": "Matchbox Twenty", "generic_artist": True,
          "replace_art": True},
+    # Wii Sports Resort OST (Andrew, Dec 16, 2026): the joined
+    # file's tags say title "Mix by audio-joiner.com" with the
+    # composer repeated dozens of times, and its embedded cover
+    # is the audio-joiner logo. Display it properly; Andrew's
+    # supplied Wuhu Island cover is in CURATED_ART_OVERRIDES.
+    ("VGM - Full", "Wii Sports Resort OST.mp3"):
+        {"title": "Wii Sports Resort OST",
+         "artist": "Ryo Nagamatsu", "album": "Wii Sports Resort",
+         "album_artist": "Ryo Nagamatsu"},
 }
 
 
@@ -288,10 +297,13 @@ DISPLAY_OVERRIDES = {
 CURATED_ART_OVERRIDES = {
     "Super Mario Wonder - OST 2.mp3": "super-mario-bros-wonder.jpg",
     "Super Mario Bros Wonder OST.opus": "super-mario-bros-wonder.jpg",
+    # Andrew-supplied Wuhu Island image, center-cropped square
+    # (Dec 16, 2026); wins over the fetched Wikipedia sleeve.
+    "Wii Sports Resort OST.mp3": "wii-sports-resort.jpg",
 }
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "1"
+CURATED_ART_VERSION = "2"
 
 
 def curated_art_path(track):

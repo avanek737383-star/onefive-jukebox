@@ -514,6 +514,24 @@ class JukeboxTest(unittest.TestCase):
             "v": 5, "title": "Super Mario Bros. Wonder OST",
             "artist": "Nintendo"}}
         self.assertTrue(server.cache_usable(fresh, wtrack))
+        # Wii Sports Resort OST: Andrew-supplied Wuhu Island
+        # cover (curated, wins over fetched/embedded art) and a
+        # proper display title instead of "Mix by
+        # audio-joiner.com" with the composer repeated.
+        resort = server.DISPLAY_OVERRIDES[
+            ("VGM - Full", "Wii Sports Resort OST.mp3")]
+        self.assertEqual(resort["title"], "Wii Sports Resort OST")
+        self.assertEqual(resort["artist"], "Ryo Nagamatsu")
+        rtrack = {"folder": "VGM - Full",
+                  "filename": "Wii Sports Resort OST.mp3",
+                  "title": resort["title"], "artist": resort["artist"],
+                  "album": resort["album"], "art": True}
+        self.assertTrue(server.curated_art_path(rtrack).endswith(
+            "covers/wii-sports-resort.jpg"))
+        rout = server.public_track(rtrack)
+        self.assertTrue(rout["art"])
+        self.assertEqual(rout["art_v"],
+                         "curated" + server.CURATED_ART_VERSION)
         # George Winston Forest tracks whose titles can never
         # exact-match iTunes (Snowman suite prefix, "Tramarack"
         # typo) get the album named, so art lookup keys by

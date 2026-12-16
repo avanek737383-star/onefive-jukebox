@@ -445,3 +445,12 @@ Andrew's personal library, for Andrew's devices only.
   that is already loading/starting is now ignored instead of
   cancelling and restarting it a couple of seconds in; once
   it has loaded, clicking it again restarts it as before.
+- Wii Sports Resort cover (v1.2.41): Andrew supplied a Wuhu
+  Island image for the Wii Sports Resort OST (Dec 16, 2026),
+  whose embedded cover was the audio-joiner logo and whose tags
+  read "Mix by audio-joiner.com" with the composer repeated
+  dozens of times. The image joins the curated covers/ map
+  (center-cropped square, presentation-side, file untouched)
+  and wins over the fetched Wikipedia sleeve; a display
+  override names the track properly, and the curated art_v
+  bump makes browsers show it immediately.
