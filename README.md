@@ -586,3 +586,11 @@ Andrew's personal library, for Andrew's devices only.
   the two different rips distinguishable, beating the tagged
   copy's embedded art and the fetched VGM sleeve.
   Presentation-side; audio files untouched.
+
+- Breath of the Wild cover art (v1.2.60): Andrew supplied
+  the box art himself (Dec 16, 2026, already square) while
+  AGY was still merging the 123-track OST playlist into one
+  file, so it is pattern-keyed in the curated covers/ map
+  and applies automatically when the merged OST is shelved,
+  whatever it is named. Tears of the Kingdom keeps its own
+  cover. Presentation-side; audio files untouched.

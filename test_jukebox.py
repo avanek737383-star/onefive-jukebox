@@ -1458,6 +1458,24 @@ class JukeboxTest(unittest.TestCase):
         self.assertIsNone(server.curated_art_path(
             {"filename": "Punchline Hero.mp3", "title": "Punchline",
              "album": "Hero"}))
+        # Breath of the Wild (Andrew, Dec 16, 2026): his supplied
+        # box art is pattern-keyed while AGY merges the OST, so
+        # likely merged filenames match automatically; Tears of
+        # the Kingdom and other Zelda tracks must not inherit it.
+        for fname in ("The Legend of Zelda - Breath of the Wild "
+                      "Soundtrack.opus",
+                      "Breath of the Wild OST.mp3",
+                      "BOTW OST.opus"):
+            bpath = server.curated_art_path({"filename": fname})
+            self.assertTrue(bpath and os.path.isfile(bpath), fname)
+            self.assertTrue(
+                bpath.endswith("breath-of-the-wild.jpg"), fname)
+        for fname in ("The Legend of Zelda - Tears of the "
+                      "Kingdom Soundtrack.opus",
+                      "C02 - Legend of Zelda - Main Theme.mp3"):
+            self.assertFalse((server.curated_art_path(
+                {"filename": fname}) or "")
+                .endswith("breath-of-the-wild.jpg"), fname)
         other = {"id": "w2", "title": "Hero", "artist": "Skillet",
                  "filename": "01 Hero.m4a", "art": False}
         self.assertIsNone(server.curated_art_path(other))
