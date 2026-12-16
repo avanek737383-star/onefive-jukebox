@@ -412,6 +412,16 @@ CURATED_ART_OVERRIDES = {
     # 2026, already square); it wins over the fetched VGM
     # sleeve for the VGM - Full OST. File untouched.
     "Flingsmash OST.mp3": "flingsmash.jpg",
+    # Andrew supplied the Super Mario Odyssey box art himself
+    # (Dec 16, 2026, near-square; center-cropped). Keyed by
+    # exact filename to both giant VGM - Full OST recordings,
+    # so they wear the same cover while their display titles
+    # keep the two different rips distinguishable. It wins
+    # over the tagged copy's embedded art and the fetched VGM
+    # sleeve. Files untouched.
+    "Super Mario Odyssey OST.mp3": "super-mario-odyssey.jpg",
+    "Super mario Odyssey - OST 2.mp3":
+        "super-mario-odyssey.jpg",
 }
 # Pattern-keyed curated covers, for soundtracks Andrew supplied
 # art for before the audio landed (Go Vacation box art, Dec 16,
@@ -443,7 +453,7 @@ CURATED_ART_PATTERNS = [
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "15"
+CURATED_ART_VERSION = "16"
 
 
 def curated_art_path(track):

@@ -577,3 +577,12 @@ Andrew's personal library, for Andrew's devices only.
   curated covers/ map and applies automatically when the
   merged OST is shelved, whatever it is named.
   Presentation-side; audio files untouched.
+
+- Super Mario Odyssey cover art (v1.2.59): Andrew supplied
+  the box art himself (Dec 16, 2026, near-square);
+  center-cropped square into the curated covers/ map, keyed
+  by exact filename to both giant VGM - Full OST recordings.
+  They wear the same cover while their display titles keep
+  the two different rips distinguishable, beating the tagged
+  copy's embedded art and the fetched VGM sleeve.
+  Presentation-side; audio files untouched.

@@ -1281,6 +1281,24 @@ class JukeboxTest(unittest.TestCase):
         self.assertEqual(odyssey2["title"],
                          "Super Mario Odyssey OST (OST 2)")
         self.assertEqual(odyssey2["artist"], "Nintendo")
+        # Odyssey cover (Andrew, Dec 16, 2026): his supplied
+        # box art covers both giant OST recordings by exact
+        # filename, while the display titles above keep the
+        # two different rips distinguishable.
+        for filename in ("Super Mario Odyssey OST.mp3",
+                         "Super mario Odyssey - OST 2.mp3"):
+            track = {"id": "odyssey", "artist": "Nintendo",
+                     "album": "", "filename": filename,
+                     "art": False}
+            path = server.curated_art_path(track)
+            self.assertTrue(path and os.path.isfile(path),
+                            filename)
+            self.assertTrue(path.endswith(
+                "super-mario-odyssey.jpg"), filename)
+            self.assertTrue(server.public_track(track)["art"])
+            self.assertEqual(
+                server.public_track(track)["art_v"],
+                "curated" + server.CURATED_ART_VERSION)
         # Wii Sports title theme (Andrew, Dec 16, 2026): moved
         # from the Brawl/Project M disk-project subfolder up into
         # VGM NF & EDM proper, wearing his supplied box art; the
