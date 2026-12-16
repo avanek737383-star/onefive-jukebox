@@ -460,3 +460,8 @@ Andrew's personal library, for Andrew's devices only.
   lives in covers/ and is served presentation-side at the
   normal art URL, keyed by filename. The audio file is
   untouched.
+- Galaxy cover art (v1.2.43): Andrew supplied the Super
+  Mario Galaxy art himself (Dec 16, 2026); the 2.2-hour OST
+  in VGM - Full had no embedded cover, only the fetched
+  Wikipedia sleeve. His cropped square in covers/ wins over
+  the fetched art, presentation-side, file untouched.
