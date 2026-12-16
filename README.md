@@ -183,6 +183,17 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   scrolled up underneath the launcher's floating Awake/X pills;
   the search row is now sticky, pinned just below that line when
   embedded, with a solid background.
+- Snowman eagle art (v1.2.15): Andrew's screenshot (Dec 15, 2026)
+  showed "The Snowman's Music Box Dance" (George Winston, Study
+  shelf) still wearing the stamped eagle cover. Its album tag was
+  stamped away and the song-title lookup can never match -- iTunes
+  titles the three Snowman pieces 'Three Pieces from "the
+  Snowman": ...', and "01 Tramarack Pines" misspells Tamarack --
+  so those four Forest tracks kept the eagle while their siblings
+  got the real Forest cover by exact title. Curated display
+  overrides now name the album (Forest, tracks 1/10/11/12), which
+  re-keys art lookup to artist+album; one fetched cover serves all
+  four. Files untouched.
 - No wake-lock or fullscreen controls of its own — the Service
   Launcher's master Awake toggle covers it, per fleet convention.
 

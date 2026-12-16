@@ -255,6 +255,24 @@ class JukeboxTest(unittest.TestCase):
         dog = server.DISPLAY_OVERRIDES[("PVII - S", "01 Black Dog.mp3")]
         self.assertEqual(dog["title"], "Black Dog")
         self.assertEqual(dog["album"], "Led Zeppelin IV")
+        # George Winston Forest tracks whose titles can never
+        # exact-match iTunes (Snowman suite prefix, "Tramarack"
+        # typo) get the album named, so art lookup keys by
+        # artist+album and all four share one cached cover.
+        forest_paths = set()
+        for name in ("01 Tramarack Pines.m4a",
+                     "10 Walking in the Air.m4a",
+                     "11 Building the Snowman.m4a",
+                     "12 The Snowman's Music Box Dance.m4a"):
+            override = server.DISPLAY_OVERRIDES[
+                ("00. Study Music XII.VIII", name)]
+            self.assertEqual(override["album"], "Forest")
+            self.assertTrue(override["generic_artist"])
+            forest_paths.add(server.enriched_art_path(
+                {"artist": "George Winston",
+                 "album_artist": override["album_artist"],
+                 "album": override["album"], "title": name}))
+        self.assertEqual(len(forest_paths), 1)
         # Stamped art suppressed outside the Study shelf only.
         self.assertTrue(server.stamped_art_suppressed(
             {"generic_artist": True, "folder": "PVII - S"}))

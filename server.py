@@ -117,6 +117,15 @@ NON_ARTISTS = {"various artists", "various", "unknown artist", "[unknown]"}
 # Led Zeppelin I) was labelled "Nobody's Fault but Mine" /
 # Mothership. generic_artist=True marks their embedded covers as
 # stamped/wrong so real art is borrowed/fetched instead.
+# The four George Winston "Forest" entries below (Dec 15, 2026,
+# Andrew's screenshot): their album tag was stamped away, and the
+# song-title art lookup can never match -- iTunes titles the three
+# Snowman pieces 'Three Pieces from "the Snowman": ...' and the
+# file spells "Tamarack" as "Tramarack" -- so they kept showing
+# the stamped eagle cover while their Forest siblings got the real
+# cover by exact title. Naming the album re-keys the lookup to
+# artist+album, which matches. Track numbers/titles/durations are
+# Forest tracks 1/10/11/12.
 DISPLAY_OVERRIDES = {
     ("PVII - S", "01 Beach Boys (feat. Mike Love & Bru.mp3"):
         {"artist": "LOCASH", "album": "", "generic_artist": True},
@@ -136,6 +145,19 @@ DISPLAY_OVERRIDES = {
     ("PVII - S", "03 You Shook Me.mp3"):
         {"title": "You Shook Me", "artist": "Led Zeppelin",
          "album": "Led Zeppelin", "album_artist": "Led Zeppelin",
+         "generic_artist": True},
+    ("00. Study Music XII.VIII", "01 Tramarack Pines.m4a"):
+        {"album": "Forest", "album_artist": "George Winston",
+         "generic_artist": True},
+    ("00. Study Music XII.VIII", "10 Walking in the Air.m4a"):
+        {"album": "Forest", "album_artist": "George Winston",
+         "generic_artist": True},
+    ("00. Study Music XII.VIII", "11 Building the Snowman.m4a"):
+        {"album": "Forest", "album_artist": "George Winston",
+         "generic_artist": True},
+    ("00. Study Music XII.VIII",
+     "12 The Snowman's Music Box Dance.m4a"):
+        {"album": "Forest", "album_artist": "George Winston",
          "generic_artist": True},
 }
 
