@@ -141,6 +141,29 @@
   #toast.show { opacity:1; visibility:visible;
     transform:translate(-50%,0) scale(1);
     transition:opacity .45s ease, transform .45s ease, visibility 0s; }
+  /* Next-song loading (v1.2.26, Andrew Dec 16, 2026): tapping a
+     song loads it in the background while the current one keeps
+     playing; this pill shows the real percent, and at 100% it
+     disappears and playback switches over. */
+  #nextLoad { position:fixed; left:50%; z-index:59;
+    bottom:calc(234px + env(safe-area-inset-bottom));
+    transform:translate(-50%,12px) scale(.96);
+    background:rgba(44,33,84,.96); color:#fff; padding:10px 18px 12px;
+    border:1px solid rgba(255,93,162,.55); border-radius:18px;
+    box-shadow:0 10px 30px rgba(0,0,0,.5); width:min(86vw,340px);
+    opacity:0; visibility:hidden; pointer-events:none;
+    transition:opacity .35s ease, transform .35s ease,
+      visibility 0s linear .35s; }
+  #nextLoad.show { opacity:1; visibility:visible;
+    transform:translate(-50%,0) scale(1);
+    transition:opacity .35s ease, transform .35s ease, visibility 0s; }
+  #nextLoadText { font-size:14px; font-weight:700; text-align:center;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #nextLoadBarWrap { height:7px; border-radius:99px; background:#2c2154;
+    margin-top:8px; overflow:hidden; }
+  #nextLoadBar { height:100%; width:0%; border-radius:99px;
+    background:linear-gradient(90deg,#7c4dff,#ff5da2);
+    transition:width .15s linear; }
   #loading { position:fixed; inset:0; background:#14101f; z-index:50; display:flex;
     flex-direction:column; align-items:center; justify-content:center; gap:14px; }
   #loading .pct { font-size:44px; font-weight:800; }
@@ -193,6 +216,10 @@
   </div>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="nextLoad" role="status" aria-live="polite">
+  <div id="nextLoadText">Loading… 0%</div>
+  <div id="nextLoadBarWrap"><div id="nextLoadBar"></div></div>
+</div>
 <!-- ONE audio element, forever (v1.2.10): iOS ties the background
      playback grant to the element that started from a user gesture.
      A second "preload" element never gets that grant, and swapping
@@ -240,6 +267,12 @@ let upcomingReady = false, upcomingAbort = null;
 let pendingPlay = false, playRetries = 0, blobRetriedFor = null;
 let lastProgressAt = Date.now(), lastTime = 0, stallRetries = 0, recovering = false;
 let scrubbing = false, scrubTarget = null, scrubTrackId = null;
+// Tap-to-load (v1.2.26): a tapped song downloads in the background
+// with a visible percent while the current song keeps playing;
+// at 100% the pill disappears and playback switches. pendingLoad
+// is that in-flight tap; a newer tap (or Next/Previous/pause)
+// supersedes it, so a stale load can never switch late.
+let pendingLoad = null; // {id, token, abort}
 const trackCache = new Map(); // id -> track object (sync prev/next)
 const blobCache = new Map();  // id -> object URL (current+next+recent)
 const BLOB_MAX_BYTES = 48 * 1024 * 1024; // huge WAV/FLAC: network fallback
@@ -391,12 +424,16 @@ $('search').addEventListener('input', e=>{ clearTimeout(searchTimer);
   searchTimer=setTimeout(()=>{ query=e.target.value.trim(); favOnly=false;
     syncFolderSelect(); resetList(); }, 300); });
 
-async function buildQueue(ctx){
+async function buildQueueData(ctx){
   ctx = ctx || listCtx;
-  queueCtx = {...ctx};
-  if (ctx.favOnly){ queue=(await loadFavorites()).map(t=>t.id); return; }
+  if (ctx.favOnly)
+    return {ctx:{...ctx}, ids:(await loadFavorites()).map(t=>t.id)};
   const p=new URLSearchParams({q:ctx.q, folder:ctx.folder});
-  queue=(await api('api/ids?'+p)).ids;
+  return {ctx:{...ctx}, ids:(await api('api/ids?'+p)).ids};
+}
+async function buildQueue(ctx){
+  const data = await buildQueueData(ctx);
+  queueCtx = data.ctx; queue = data.ids;
 }
 function queueLabel(){
   if (!queueCtx) return '';
@@ -506,19 +543,95 @@ function prepareUpcoming(){
   else api('api/track/' + id).then(haveTrack)
     .catch(()=>{ if (upcomingPos === pos) upcomingPos = null; });
 }
+function showNextLoad(t, pct){
+  $('nextLoadText').textContent =
+    'Loading ' + (t.title||t.filename) + ' \u2014 ' + pct + '%';
+  $('nextLoadBar').style.width = pct + '%';
+  $('nextLoad').classList.add('show');
+}
+function hideNextLoad(){ $('nextLoad').classList.remove('show'); }
+function cancelPendingLoad(){
+  if (!pendingLoad) return;
+  pendingLoad.token++; // any in-flight completion is now stale
+  if (pendingLoad.abort){ try { pendingLoad.abort.abort(); } catch(e){} }
+  pendingLoad = null; hideNextLoad();
+}
+// Download the tapped song's bytes with a real percent (reader
+// chunks over Content-Length; a live transcode pipe has no length,
+// so estimate from duration at the 192k transcode rate), current
+// song untouched throughout. At 100%: pill hides, queue commits,
+// playback switches to the blob. Failure keeps the current song
+// playing and says so -- no silent half-switch.
+async function loadThenPlay(t, data){
+  cancelPendingLoad();
+  const token = (loadThenPlay._n = (loadThenPlay._n || 0) + 1);
+  const ctrl = ('AbortController' in window) ? new AbortController() : null;
+  pendingLoad = {id:t.id, token, abort:ctrl};
+  const stale = () => !pendingLoad || pendingLoad.token !== token;
+  const commit = () => {
+    if (stale()) return;
+    pendingLoad = null; hideNextLoad();
+    queueCtx = data.ctx; queue = data.ids;
+    queuePos = queue.indexOf(t.id);
+    if (queuePos < 0){ queue.unshift(t.id); queuePos = 0; }
+    playTrack(t);
+  };
+  showNextLoad(t, 0);
+  if (blobCache.has(t.id)){ // already downloaded: flash 100, switch
+    showNextLoad(t, 100); setTimeout(commit, 300); return;
+  }
+  try {
+    const r = await fetch('api/stream/' + t.id,
+                          ctrl ? {signal: ctrl.signal} : undefined);
+    if (!r.ok) throw new Error(r.status);
+    const transcoded = /\.(wma|opus|ogg)$/.test(t.ext || '');
+    let total = +r.headers.get('content-length') || 0;
+    if (!total && transcoded && t.duration)
+      total = Math.round(t.duration * 24000); // 192 kbps MP3
+    if (!total) total = t.size || 0;
+    const type = r.headers.get('content-type') || 'audio/mpeg';
+    let blob;
+    if (r.body && r.body.getReader){
+      const reader = r.body.getReader(), chunks = [];
+      let received = 0;
+      for (;;){
+        const {done, value} = await reader.read();
+        if (done) break;
+        chunks.push(value); received += value.length;
+        if (stale()){ try { reader.cancel(); } catch(e){} return; }
+        if (total) showNextLoad(t,
+          Math.min(99, Math.floor(100 * received / total)));
+      }
+      blob = new Blob(chunks, {type});
+    } else blob = await r.blob();
+    if (stale()) return;
+    // Explicit tap may hold a bigger blob than the silent upcoming
+    // prefetch cap, but not an unbounded one (iOS memory).
+    if (blob.size <= 160 * 1024 * 1024){
+      dropBlob(t.id);
+      blobCache.set(t.id, URL.createObjectURL(blob));
+    }
+    showNextLoad(t, 100);
+    setTimeout(commit, 350); // let 100% register, then switch
+  } catch(e){
+    if (stale()) return; // superseded tap: silent
+    pendingLoad = null; hideNextLoad();
+    toast('Could not load that song \u2014 current one keeps playing');
+    if (audio.ended && wantPlaying) next(true); // current ran out
+  }
+}
 async function playFromList(t, ctx){
-  await buildQueue(ctx);
-  queuePos=queue.indexOf(t.id);
+  const data = await buildQueueData(ctx);
   // Tapped track missing from its own list's ids (library changed
   // under us): keep the rest of the results queued behind it
   // instead of collapsing to a one-song queue that just stops.
-  if (queuePos<0){ queue.unshift(t.id); queuePos=0; }
+  // (Committed in loadThenPlay, so a failed load changes nothing.)
   // One-result search: NO same-artist/shelf expansion (removed
   // v1.2.23 at Andrew's word). The queue stays length 1 and
   // queueWraps() loops it; prepareUpcoming claims the track as its
   // own upcoming, so the blob handoff restarts it screen-off with
   // no background network load.
-  playTrack(t);
+  loadThenPlay(t, data);
 }
 async function playAt(pos){
   if (!queue.length) return;
@@ -589,9 +702,11 @@ function next(auto){
     while(queue.length>1 && n===queuePos); playAt(n); return; }
   playAt(queuePos+1);
 }
-$('nextBtn').onclick=()=>{ if (queue.length) toast('Next Song', 1400);
+$('nextBtn').onclick=()=>{ cancelPendingLoad();
+  if (queue.length) toast('Next Song', 1400);
   next(false); };
-$('prevBtn').onclick=()=>{ if (queue.length) toast('Previous Song', 1400);
+$('prevBtn').onclick=()=>{ cancelPendingLoad();
+  if (queue.length) toast('Previous Song', 1400);
   if (audio.currentTime>3){ audio.currentTime=0;
     if (wantPlaying) tryPlay(); }
   else playAt(queuePos-1); };
@@ -599,7 +714,8 @@ $('playBtn').onclick=()=>{
   if (!current){ shufflePlay(); return; }
   if (audio.paused){ wantPlaying=true; pendingPlay=false; playRetries=0;
     if (audio.ended) audio.currentTime=0; tryPlay(); }
-  else { wantPlaying=false; pendingPlay=false; audio.pause(); } };
+  else { cancelPendingLoad();
+    wantPlaying=false; pendingPlay=false; audio.pause(); } };
 async function shufflePlay(){ shuffle=true; $('shuffleBtn').classList.add('on');
   $('shuffleBtn').setAttribute('aria-pressed','true');
   await buildQueue();
@@ -637,6 +753,7 @@ audio.addEventListener('ended',()=>{
   const dur = current && current.duration;
   if (wantPlaying && dur && audio.currentTime < dur - 5
       && stallRetries < 3){ recoverStall(); return; }
+  if (pendingLoad) return; // tapped song still loading; it switches at 100%
   next(true);
 });
 function recoverStall(){

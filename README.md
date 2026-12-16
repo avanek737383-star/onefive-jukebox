@@ -295,3 +295,12 @@ Andrew's personal library, for Andrew's devices only.
   longer stomps the preview; a cancelled drag restores the real
   position, and the live-pipe guard (no seek without a finite
   element duration) is unchanged.
+- Next-song loading percent (v1.2.26): tapping a song now loads
+  it in the background with a visible percent pill (real bytes
+  over Content-Length, capped at 99 until done) while the current
+  song keeps playing untouched. At 100% the pill disappears and
+  playback switches over to the downloaded blob. A newer tap,
+  Next/Previous, or pause supersedes a pending load; a failed
+  load keeps the current song playing and says so; the current
+  song ending mid-load waits for the tapped song instead of
+  auto-advancing past it (Andrew, Dec 16, 2026).

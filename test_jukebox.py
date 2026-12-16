@@ -727,6 +727,22 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"seekEl.addEventListener('pointercancel'", body)
         self.assertIn(b"seekEl.addEventListener('pointerup'", body)
         self.assertIn(b"audio.addEventListener('seeked'", body)
+        # Next-song loading percent (v1.2.26): tapping a song loads
+        # it in the background with a visible percent while the
+        # current song keeps playing; at 100% the pill disappears
+        # and playback switches. A newer tap / Next / Previous /
+        # pause supersedes the pending load, and the current song
+        # ending mid-load must not auto-advance past the tap.
+        self.assertIn(b'id="nextLoad"', body)
+        self.assertIn(b"function loadThenPlay(t, data)", body)
+        self.assertIn(b"function showNextLoad(t, pct)", body)
+        self.assertIn(b"function cancelPendingLoad()", body)
+        self.assertIn(b"r.body.getReader()", body)
+        self.assertIn(b"Math.min(99, Math.floor(100 * received / total))",
+                      body)
+        self.assertIn(b"showNextLoad(t, 100)", body)
+        self.assertIn(b"if (pendingLoad) return;", body)
+        self.assertIn(b"loadThenPlay(t, data);", body)
         self.assertIn(b"playbackState", body)
         self.assertIn(b"wantPlaying", body)
         # Compact header (v1.2.8): short title shares the launcher
