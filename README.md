@@ -474,3 +474,10 @@ Andrew's personal library, for Andrew's devices only.
   in VGM - Full had no embedded cover, only the fetched
   Wikipedia sleeve. His cropped square in covers/ wins over
   the fetched art, presentation-side, file untouched.
+- Wipeout cover art (v1.2.45): Andrew supplied the ABC
+  Wipeout: The Game box art himself (Dec 16, 2026) -- a
+  perfect square, as he noted. It joins the curated covers/
+  map keyed by filename and wins over the fetched Wikipedia
+  sleeve, which is the 1995 futuristic racer: a different
+  Wipeout entirely. Presentation-side; the audio file is
+  untouched.

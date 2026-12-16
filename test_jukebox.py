@@ -1209,6 +1209,17 @@ class JukeboxTest(unittest.TestCase):
         self.assertTrue(pub["art"])
         self.assertEqual(pub["art_v"],
                          "curated" + server.CURATED_ART_VERSION)
+        wipeout = {"id": "wo", "title": "Wipeout - The Game OST",
+                   "artist": "Nintendo", "art": False,
+                   "filename": "Wipeout - The Game OST "
+                               "(online-audio-converter.com).mp3"}
+        wpath = server.curated_art_path(wipeout)
+        self.assertTrue(wpath and os.path.isfile(wpath))
+        self.assertTrue(wpath.endswith("wipeout-the-game.jpg"))
+        pub = server.public_track(wipeout)
+        self.assertTrue(pub["art"])
+        self.assertEqual(pub["art_v"],
+                         "curated" + server.CURATED_ART_VERSION)
         other = {"id": "w2", "title": "Hero", "artist": "Skillet",
                  "filename": "01 Hero.m4a", "art": False}
         self.assertIsNone(server.curated_art_path(other))

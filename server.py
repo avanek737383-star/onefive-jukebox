@@ -310,6 +310,13 @@ CURATED_ART_OVERRIDES = {
     # embedded cover, only the fetched Wikipedia sleeve, which
     # his image now wins over. Cropped square, file untouched.
     "Super Mario Galaxy OST.mp3": "super-mario-galaxy.jpg",
+    # Andrew supplied the ABC Wipeout: The Game box art himself
+    # (Dec 16, 2026) -- a perfect square, as he noted. It wins
+    # over the fetched Wikipedia sleeve, which is the 1995
+    # futuristic racer: a different Wipeout entirely. The
+    # audio file is untouched.
+    "Wipeout - The Game OST (online-audio-converter.com).mp3":
+        "wipeout-the-game.jpg",
 }
 # Pattern-keyed curated covers, for soundtracks Andrew supplied
 # art for before the audio landed (Go Vacation box art, Dec 16,
@@ -322,7 +329,7 @@ CURATED_ART_PATTERNS = [
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "4"
+CURATED_ART_VERSION = "5"
 
 
 def curated_art_path(track):
