@@ -422,6 +422,14 @@ CURATED_ART_OVERRIDES = {
     "Super Mario Odyssey OST.mp3": "super-mario-odyssey.jpg",
     "Super mario Odyssey - OST 2.mp3":
         "super-mario-odyssey.jpg",
+    # Andrew supplied the Super Mario 3D World box art himself
+    # (Dec 16, 2026); center-cropped square. Keyed by exact
+    # filename to the giant VGM - Full OST, so the Bowser's
+    # Fury singles (whose album tag also says 3D World) keep
+    # their own Bowser's Fury cover. It wins over the fetched
+    # VGM sleeve. File untouched.
+    "Super Mario 3D World OST.mp3":
+        "super-mario-3d-world.jpg",
 }
 # Pattern-keyed curated covers, for soundtracks Andrew supplied
 # art for before the audio landed (Go Vacation box art, Dec 16,
@@ -480,7 +488,7 @@ CURATED_ART_PATTERNS = [
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "19"
+CURATED_ART_VERSION = "20"
 
 
 def curated_art_path(track):

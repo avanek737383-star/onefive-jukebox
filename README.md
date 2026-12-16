@@ -610,3 +610,11 @@ Andrew's personal library, for Andrew's devices only.
   singles in VGM NF & EDM all wear it, beating the fetched
   VGM sleeve; Giga Bowser and Bowser's Castle keep their own
   art. Presentation-side; audio files untouched.
+
+- Super Mario 3D World cover art (v1.2.63): Andrew supplied
+  the box art himself (Dec 16, 2026); center-cropped square
+  into the curated covers/ map, keyed by exact filename to
+  the giant VGM - Full OST, beating the fetched VGM sleeve.
+  Bowser's Fury singles keep their own cover even though
+  their album tag also says 3D World. Presentation-side;
+  audio file untouched.

@@ -1525,6 +1525,22 @@ class JukeboxTest(unittest.TestCase):
             self.assertFalse((server.curated_art_path(
                 {"filename": fname}) or "")
                 .endswith("bowsers-fury.jpg"), fname)
+        # Super Mario 3D World (Andrew, Dec 16, 2026): his
+        # supplied box art covers the giant VGM - Full OST by
+        # exact filename; Bowser's Fury singles keep their own
+        # cover even though their album tag says 3D World.
+        world = {"id": "world", "title": "Super Mario 3D World OST",
+                 "artist": "Nintendo", "art": False,
+                 "filename": "Super Mario 3D World OST.mp3"}
+        worldpath = server.curated_art_path(world)
+        self.assertTrue(worldpath and os.path.isfile(worldpath))
+        self.assertTrue(
+            worldpath.endswith("super-mario-3d-world.jpg"))
+        self.assertTrue(server.public_track(world)["art"])
+        self.assertEqual(server.public_track(world)["art_v"],
+                         "curated" + server.CURATED_ART_VERSION)
+        self.assertFalse((server.curated_art_path(bf) or "")
+                         .endswith("super-mario-3d-world.jpg"))
         other = {"id": "w2", "title": "Hero", "artist": "Skillet",
                  "filename": "01 Hero.m4a", "art": False}
         self.assertIsNone(server.curated_art_path(other))
