@@ -306,6 +306,23 @@ DISPLAY_OVERRIDES = {
         {"title": "Wii Sports - Title Theme",
          "artist": "Nintendo", "album": "Wii Sports",
          "album_artist": "Nintendo"},
+    # Two Brawl OST files sit side by side in VGM - Full
+    # (Andrew, Dec 16, 2026): his 99% instrumental cut
+    # (7h20m) and the full 100% singing original (8h18m).
+    # They are different recordings, so keep both and name
+    # the difference instead of listing one title twice.
+    ("VGM - Full", "Super Smash Bros Brawl 99% ins.mp3"):
+        {"title": "Super Smash Bros. Brawl OST "
+                  "(99% Instrumental)",
+         "artist": "Nintendo",
+         "album": "Super Smash Bros. Brawl",
+         "album_artist": "Nintendo"},
+    ("VGM - Full", "Super Smash Bros Brawl Full 100% singing.mp3"):
+        {"title": "Super Smash Bros. Brawl OST "
+                  "(Full 100% Singing)",
+         "artist": "Nintendo",
+         "album": "Super Smash Bros. Brawl",
+         "album_artist": "Nintendo"},
 }
 
 
@@ -357,6 +374,15 @@ CURATED_ART_OVERRIDES = {
     # into VGM NF & EDM and wins over the Project M title-screen
     # art that track wore in the Brawl disk-project folder.
     "R16 - Wii Sports - Title Theme.mp3": "wii-sports.jpg",
+    # Andrew supplied the Super Smash Bros. Brawl box art
+    # himself (Dec 16, 2026, already square). Keyed to the
+    # two giant VGM - Full OST files only -- the individual
+    # Brawl/Project M disk-project tracks keep their own
+    # fetched game art, and Project M stays Project M.
+    "Super Smash Bros Brawl 99% ins.mp3":
+        "super-smash-bros-brawl.jpg",
+    "Super Smash Bros Brawl Full 100% singing.mp3":
+        "super-smash-bros-brawl.jpg",
 }
 # Pattern-keyed curated covers, for soundtracks Andrew supplied
 # art for before the audio landed (Go Vacation box art, Dec 16,
@@ -375,7 +401,7 @@ CURATED_ART_PATTERNS = [
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "8"
+CURATED_ART_VERSION = "9"
 
 
 def curated_art_path(track):

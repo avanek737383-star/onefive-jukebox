@@ -1301,6 +1301,38 @@ class JukeboxTest(unittest.TestCase):
             "VGM NF & EDM", "R16 - Wii Sports - Title Theme.mp3")
         self.assertEqual(server.track_id(new_rel),
                          server.track_id(old_rel))
+        # Brawl pair (Andrew, Dec 16, 2026): his supplied box
+        # art covers both giant OST files, and display titles
+        # differentiate the 99% instrumental cut from the full
+        # 100% singing original. Individual Project M tracks
+        # must not inherit the Brawl cover.
+        brawl_titles = []
+        for filename in (
+                "Super Smash Bros Brawl 99% ins.mp3",
+                "Super Smash Bros Brawl Full 100% singing.mp3"):
+            track = {"id": "brawl", "artist": "Nintendo",
+                     "album": "Super Smash Bros. Brawl",
+                     "filename": filename, "art": False}
+            path = server.curated_art_path(track)
+            self.assertTrue(path and os.path.isfile(path))
+            self.assertTrue(path.endswith(
+                "super-smash-bros-brawl.jpg"))
+            pub = server.public_track(track)
+            self.assertTrue(pub["art"])
+            self.assertEqual(pub["art_v"],
+                             "curated" + server.CURATED_ART_VERSION)
+            override = server.DISPLAY_OVERRIDES[
+                ("VGM - Full", filename)]
+            brawl_titles.append(override["title"])
+            self.assertEqual(override["album"],
+                             "Super Smash Bros. Brawl")
+        self.assertEqual(brawl_titles, [
+            "Super Smash Bros. Brawl OST (99% Instrumental)",
+            "Super Smash Bros. Brawl OST (Full 100% Singing)"])
+        self.assertIsNone(server.curated_art_path({
+            "filename": "X02 - Smash Bros Brawl - Menu 01.mp3",
+            "title": "Smash Bros Brawl - Menu 01",
+            "album": "Super Smash Bros. Brawl"}))
         other = {"id": "w2", "title": "Hero", "artist": "Skillet",
                  "filename": "01 Hero.m4a", "art": False}
         self.assertIsNone(server.curated_art_path(other))

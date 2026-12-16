@@ -520,3 +520,14 @@ Andrew's personal library, for Andrew's devices only.
   whatever that file ends up named. Audio file untouched.
 - VGM art fetch fix (v1.2.51): Lensko title split also cuts
   on the fullwidth separator, so Let's Go refetches its cover.
+- Brawl cover + pair (v1.2.52): Andrew supplied the Super
+  Smash Bros. Brawl box art himself (Dec 16, 2026, already
+  square). It joins the curated covers/ map keyed to the two
+  giant VGM - Full OST files only, so the individual
+  Brawl/Project M disk-project tracks keep their own art and
+  Project M stays Project M. The pair are different
+  recordings -- his 99% instrumental cut (7h20m) and the
+  full 100% singing original (8h18m) -- so display titles
+  now name that difference instead of listing one title
+  twice, with the album reading Super Smash Bros. Brawl.
+  Presentation-side; audio files untouched.
