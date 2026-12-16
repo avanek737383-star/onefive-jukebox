@@ -846,6 +846,31 @@ class JukeboxTest(unittest.TestCase):
                                 {"Range": "bytes=99999-"})
         self.assertEqual(status, 416)
 
+    def test_stream_url_cache_busts_on_file_replace(self):
+        # v1.2.72 (Andrew, Dec 16, 2026): Crisp Climb Castle stayed
+        # quiet after an in-place volume fix -- stream URL was the
+        # bare track id, so the browser hour-cache and the session
+        # blob cache served the old bytes. public_track must carry
+        # mtime and the client must version stream URLs/blob keys
+        # by size+mtime.
+        track = [t for t in server.TRACKS.values()
+                 if t["ext"] == ".mp3"][0]
+        pub = server.public_track(track)
+        self.assertEqual(pub["mtime"], track["mtime"])
+        self.assertEqual(pub["size"], track["size"])
+        status, _, body = self.get(
+            f"/api/stream/{track['id']}?v={pub['size']}-{pub['mtime']}",
+            {"Range": "bytes=0-9"})
+        self.assertEqual(status, 206)
+        self.assertEqual(len(body), 10)
+        with open(os.path.join(server.PUBLIC, "index.html"),
+                  encoding="utf-8") as fh:
+            html = fh.read()
+        self.assertIn("function streamUrl(t)", html)
+        self.assertIn("function blobKey(t)", html)
+        self.assertNotIn("'api/stream/'+t.id)", html)
+        self.assertNotIn("blobCache.get(t.id)", html)
+
     def test_cached_transcode_serves_range_with_length(self):
         # v1.2.22 (Andrew, Dec 16, 2026): Opus/Ogg/WMA used to pipe
         # live from ffmpeg -- no Content-Length, iOS duration
@@ -906,7 +931,7 @@ class JukeboxTest(unittest.TestCase):
         self.assertNotIn(b"preloadAudio", body)
         self.assertIn(b"prepareUpcoming", body)
         self.assertIn(b"URL.createObjectURL(blob)", body)
-        self.assertIn(b"blobCache.get(t.id)", body)
+        self.assertIn(b"blobCache.get(blobKey(t))", body)
         self.assertIn(b"pendingPlay", body)
         self.assertIn(b"tryPlay", body)
         self.assertIn(b"on('nexttrack'", body)

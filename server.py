@@ -1978,7 +1978,8 @@ def indexer():
 def public_track(t):
     out = {k: t.get(k) for k in (
         "id", "title", "artist", "album", "album_artist", "genre",
-        "folder", "subpath", "filename", "ext", "size", "duration",
+        "folder", "subpath", "filename", "ext", "size", "mtime",
+        "duration",
         "art", "indexed")}
     if is_generic_artist(out.get("artist") or ""):
         out["artist"] = ""

@@ -695,3 +695,16 @@ Andrew's personal library, for Andrew's devices only.
   land -- now scales with track duration, and cache
   warming runs smallest-first so one giant OST cannot
   block the rest.
+
+- Stream cache-busting + Bowser's Fury loudness (v1.2.72):
+  Andrew live-tested Crisp Climb Castle still quiet after its
+  boost to -16 LUFS and Mount Magmeow 25-50% under MercyMe's
+  "3:42 A.M." (Dec 16, 2026). The reference measures -6.85
+  LUFS integrated (true peak +1.54 dB -- a loudness-war
+  master), ~9 dB over both tracks, and the bare-id stream URL
+  let the browser's hour-long cache and the session blob cache
+  serve pre-boost Crisp bytes. Both tracks were re-encoded
+  from their originals with gain + limiter to about -9.9 LUFS
+  (true peak under -0.6 dB, no clipping), and stream URLs /
+  blob keys now carry size+mtime so an in-place file replace
+  is heard immediately.

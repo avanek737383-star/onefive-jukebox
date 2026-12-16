@@ -403,7 +403,13 @@ function sameTapLoading(t){
     || (startingTrackId === t.id && current && current.id === t.id));
 }
 const trackCache = new Map(); // id -> track object (sync prev/next)
-const blobCache = new Map();  // id -> object URL (current+next+recent)
+const blobCache = new Map();  // blobKey -> object URL (current+next+recent)
+// Stream URLs and blob keys carry size+mtime: replacing a file in
+// place (e.g. a volume fix) must not serve the browser's hour-long
+// HTTP cache or this session's blob of the old bytes (Dec 16, 2026:
+// Crisp Climb Castle stayed quiet after its boost for exactly this).
+function streamUrl(t){ return 'api/stream/'+t.id+'?v='+(t.size||0)+'-'+(t.mtime||0); }
+function blobKey(t){ return t.id+'@'+(t.size||0)+'-'+(t.mtime||0); }
 const BLOB_MAX_BYTES = 48 * 1024 * 1024; // huge WAV/FLAC: network fallback
 const favs = new Set(JSON.parse(localStorage.getItem('jukebox-favs') || '[]'));
 const fmt = s => (!isFinite(s) || s == null) ? '–:––'
@@ -655,8 +661,8 @@ function dropBlob(id){ const u = blobCache.get(id);
 function pruneBlobs(){
   // Keep current + upcoming + the most recent other (for Previous);
   // revoke the rest so a long session holds ~3 songs, not hundreds.
-  const keep = new Set([current && current.id,
-                        upcomingTrack && upcomingTrack.id].filter(Boolean));
+  const keep = new Set([current && blobKey(current),
+                        upcomingTrack && blobKey(upcomingTrack)].filter(Boolean));
   for (const id of [...blobCache.keys()]){
     if (blobCache.size <= 3) break;
     if (!keep.has(id)) dropBlob(id);
@@ -695,18 +701,18 @@ function prepareUpcoming(){
   const haveTrack = t => {
     if (queuePos !== forPos || queue[pos] !== id) return; // queue moved on
     upcomingPos = pos; upcomingTrack = t; rememberTrack(t);
-    if (blobCache.has(t.id)){ upcomingReady = true; pruneBlobs(); return; }
+    if (blobCache.has(blobKey(t))){ upcomingReady = true; pruneBlobs(); return; }
     // Transcoded formats arrive as 192k MP3 whatever the source size;
     // native files over the cap keep the network-URL fallback.
     const transcoded = /\.(wma|opus|ogg)$/.test(t.ext || '');
     if (!transcoded && t.size && t.size > BLOB_MAX_BYTES) return;
-    fetch('api/stream/' + t.id,
+    fetch(streamUrl(t),
           ctrl ? {signal: ctrl.signal} : undefined)
       .then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); })
       .then(blob => {
         if (!transcoded && blob.size > BLOB_MAX_BYTES) return;
-        dropBlob(t.id);
-        blobCache.set(t.id, URL.createObjectURL(blob));
+        dropBlob(blobKey(t));
+        blobCache.set(blobKey(t), URL.createObjectURL(blob));
         if (upcomingTrack && upcomingTrack.id === t.id) upcomingReady = true;
         pruneBlobs();
       })
@@ -751,11 +757,11 @@ async function loadThenPlay(t, data){
     playTrack(t);
   };
   showNextLoad(t, 0);
-  if (blobCache.has(t.id)){ // already downloaded: flash 100, switch
+  if (blobCache.has(blobKey(t))){ // already downloaded: flash 100, switch
     showNextLoad(t, 100); setTimeout(commit, 300); return;
   }
   try {
-    const r = await fetch('api/stream/' + t.id,
+    const r = await fetch(streamUrl(t),
                           ctrl ? {signal: ctrl.signal} : undefined);
     if (!r.ok) throw new Error(r.status);
     const transcoded = /\.(wma|opus|ogg)$/.test(t.ext || '');
@@ -782,8 +788,8 @@ async function loadThenPlay(t, data){
     // Explicit tap may hold a bigger blob than the silent upcoming
     // prefetch cap, but not an unbounded one (iOS memory).
     if (blob.size <= 160 * 1024 * 1024){
-      dropBlob(t.id);
-      blobCache.set(t.id, URL.createObjectURL(blob));
+      dropBlob(blobKey(t));
+      blobCache.set(blobKey(t), URL.createObjectURL(blob));
     }
     showNextLoad(t, 100);
     setTimeout(commit, 350); // let 100% register, then switch
@@ -833,7 +839,7 @@ function playTrack(t, keepErrorStreak){
   clearUpcoming();
   // Same element, prefetched blob when we have it: this synchronous
   // src+play() pair is the whole background-advance mechanism.
-  audio.src = blobCache.get(t.id) || ('api/stream/'+t.id);
+  audio.src = blobCache.get(blobKey(t)) || streamUrl(t);
   // Looping a one-song queue (or Next on it) replays the same src:
   // rewind explicitly, since assigning an identical blob URL may
   // not reset an ended element's clock on its own.
@@ -948,7 +954,7 @@ function recoverStall(){
   recovering=true;
   const pos=audio.currentTime, id=current.id;
   toast('Stream stalled — reconnecting…');
-  audio.src = blobCache.get(id) || ('api/stream/'+id);
+  audio.src = blobCache.get(blobKey(current)) || streamUrl(current);
   const resume=()=>{ audio.removeEventListener('canplay',resume);
     if (pos > 1 && isFinite(audio.duration)) audio.currentTime=pos;
     const p=audio.play();
@@ -964,8 +970,8 @@ audio.addEventListener('error',()=>{
   // A prefetched blob iOS refuses to decode gets one network retry
   // on the same element before the track is given up as unplayable.
   if (audio.src.startsWith('blob:') && blobRetriedFor !== current.id){
-    blobRetriedFor = current.id; dropBlob(current.id);
-    audio.src = 'api/stream/' + current.id; tryPlay(true); return; }
+    blobRetriedFor = current.id; dropBlob(blobKey(current));
+    audio.src = streamUrl(current); tryPlay(true); return; }
   // A mid-song network drop is a stall to recover from, not a bad file.
   if (wantPlaying && audio.currentTime > 5 && stallRetries < 2){ recoverStall(); return; }
   if (++errorStreak>5){ wantPlaying=false; setPlaybackState('paused');
