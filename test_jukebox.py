@@ -1246,6 +1246,25 @@ class JukeboxTest(unittest.TestCase):
         self.assertTrue(pub["art"])
         self.assertEqual(pub["art_v"],
                          "curated" + server.CURATED_ART_VERSION)
+        nsmbu = {"id": "nu", "art": False,
+                 "title": "New Super Mario Bros. U OST",
+                 "filename": "New Super Mario Bros. U OST "
+                             "[xO9SC_goXUM].mp3"}
+        nupath = server.curated_art_path(nsmbu)
+        self.assertTrue(nupath and os.path.isfile(nupath))
+        self.assertTrue(nupath.endswith(
+            "new-super-mario-bros-u-deluxe.jpg"))
+        pub = server.public_track(nsmbu)
+        self.assertTrue(pub["art"])
+        self.assertEqual(pub["art_v"],
+                         "curated" + server.CURATED_ART_VERSION)
+        # NSMB2 is a different game and must not inherit the
+        # NSMBU Deluxe curated cover.
+        self.assertIsNone(server.curated_art_path(
+            {"id": "n2", "art": False,
+             "title": "NEW SUPER MARIO BROS. 2",
+             "filename": "NEW SUPER MARIO BROS 2 OFFICIAL "
+                         "SOUNDTRACK.mp3"}))
         # Newer Super Mario Bros. Wii is a different game and
         # must not inherit the NSMBW curated cover.
         newer = {"id": "nw2", "art": False,

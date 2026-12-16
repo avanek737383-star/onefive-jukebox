@@ -548,3 +548,11 @@ Andrew's personal library, for Andrew's devices only.
   pattern-keyed: Brawl disk-project tracks mention Ultimate
   in their album tag and keep their own art.
   Presentation-side; audio files untouched.
+
+- NSMBU Deluxe cover art (v1.2.55): Andrew supplied the
+  New Super Mario Bros. U Deluxe box art himself (Dec 16,
+  2026, near-square); center-cropped square into the curated
+  covers/ map, keyed by exact filename to the giant VGM -
+  Full OST, beating the fetched VGM sleeve without dressing
+  New Super Mario Bros. 2 / Wii in it.
+  Presentation-side; audio file untouched.

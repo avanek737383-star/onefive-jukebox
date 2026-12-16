@@ -395,6 +395,13 @@ CURATED_ART_OVERRIDES = {
     "Ashley's Song - Super Smash Bros. Ultimate Soundtrack "
     "[zjEcKBEiw1Y].opus":
         "super-smash-bros-ultimate.jpg",
+    # Andrew supplied the New Super Mario Bros. U Deluxe box
+    # art himself (Dec 16, 2026, near-square; center-cropped).
+    # Keyed by exact filename to the giant VGM - Full OST, so
+    # New Super Mario Bros. 2 / Wii keep their own covers and
+    # the fetched VGM sleeve is beaten. File untouched.
+    "New Super Mario Bros. U OST [xO9SC_goXUM].mp3":
+        "new-super-mario-bros-u-deluxe.jpg",
 }
 # Pattern-keyed curated covers, for soundtracks Andrew supplied
 # art for before the audio landed (Go Vacation box art, Dec 16,
@@ -420,7 +427,7 @@ CURATED_ART_PATTERNS = [
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "11"
+CURATED_ART_VERSION = "12"
 
 
 def curated_art_path(track):
