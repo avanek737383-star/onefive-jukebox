@@ -870,6 +870,79 @@ def public_track(t):
     return out
 
 
+
+def _search_fields(track):
+    """Normalized (title, artist, album, filename, folder) for
+    relevance ranking, cached on the track keyed by the fields it
+    came from, like the search haystack in filtered()."""
+    sig = (track.get("title", ""), track.get("artist", ""),
+           track.get("album", ""), track.get("filename", ""),
+           track.get("folder", ""))
+    if track.get("_rank_sig") == sig:
+        return track["_rank_fields"]
+    fields = tuple(norm_search(value) for value in sig)
+    track["_rank_sig"] = sig
+    track["_rank_fields"] = fields
+    return fields
+
+
+def search_relevance(track, words, close=None):
+    """How closely a track matches the typed search, higher first.
+
+    Andrew, Dec 16, 2026: searching "project m" buried the actual
+    Project M tracks under a wall of Project 86 songs, because
+    search results were alphabetical by title and the match test
+    is substring-based -- "project" matched the artist and the
+    letter "m" matched somewhere in every haystack. Static lists
+    (All songs, folders, Favorites) stay alphabetical; search
+    results rank by closeness instead: the typed phrase in the
+    title/artist beats scattered words, whole words beat
+    prefixes, prefixes beat substrings, and a one-letter word
+    only counts as a whole word, never as a substring. Title
+    outweighs artist outweighs album/filename/folder, and the
+    alphabetical title key breaks ties, so equal matches still
+    list A-Z. `close` is the typo pass's word->close-tokens map,
+    so fuzzy results rank by where the near-miss landed too."""
+    phrase = " ".join(words)
+    weights = (100, 80, 55, 45, 15)  # title artist album file folder
+    fields = _search_fields(track)
+    score = 0
+    all_tokens = set()
+    for field, weight in zip(fields, weights):
+        if not field:
+            continue
+        tokens = field.split()
+        token_set = set(tokens)
+        all_tokens |= token_set
+        if field == phrase:
+            score += weight * 12
+        elif len(words) > 1:
+            if field.startswith(phrase + " "):
+                score += weight * 9
+            elif " " + phrase + " " in " " + field + " ":
+                score += weight * 7
+            elif phrase in field:
+                score += weight * 3
+        for word in words:
+            if word in token_set:
+                score += weight * 2
+            elif len(word) >= 2 and any(
+                    token.startswith(word) for token in tokens):
+                score += weight
+            elif close and not close.get(word, set()).isdisjoint(
+                    token_set):
+                score += weight // 2
+            elif len(word) >= 3 and word in field:
+                score += weight // 4
+    if all(word in all_tokens for word in words):
+        score += 250
+    # A shorter title is a closer match to the same words
+    # ("Hello" over "Hello Goodbye ..."), capped so it only
+    # ever breaks near-ties.
+    score -= min(len(fields[0].split()), 20)
+    return score
+
+
 def filtered(q, folder, return_fuzzy=False):
     words = norm_search(q).split()
     with LOCK:
@@ -897,6 +970,7 @@ def filtered(q, folder, return_fuzzy=False):
     out = [t for t, hay in candidates
            if all(word in hay for word in words)]
     fuzzy = False
+    close = None
     if words and not out:
         # No exact match: forgive typos (v1.2.21) instead of the
         # dead-end "Nothing matches" Andrew hit with "torrero"
@@ -916,10 +990,18 @@ def filtered(q, folder, return_fuzzy=False):
                if all(word in hay
                       or not close[word].isdisjoint(hay.split())
                       for word in words)]
-    # Every list view (All songs, each folder, search results and
-    # the playback queue ids) is alphabetical by visible title,
-    # on every page -- pagination slices this sorted list.
-    out.sort(key=title_sort_key)
+    if words:
+        # Search results rank by closeness to what was typed
+        # (v1.2.24, Andrew's "project m" screenshot), A-Z as the
+        # tie-break; the playback queue ids follow the same
+        # order, so the queue loops A B C in displayed order.
+        out.sort(key=lambda t: (-search_relevance(t, words, close),
+                                title_sort_key(t)))
+    else:
+        # Static lists (All songs, each folder) stay alphabetical
+        # by visible title on every page -- pagination slices
+        # this sorted list.
+        out.sort(key=title_sort_key)
     if return_fuzzy:
         return out, fuzzy
     return out

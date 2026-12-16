@@ -274,3 +274,15 @@ Andrew's personal library, for Andrew's devices only.
   the track is its own prefetched upcoming so the screen-off blob
   handoff restarts it, and the queue line reads
   'Queue: Search "crisp" \u00b7 looping \u00b7 1 of 1'.
+- Search relevance ranking (v1.2.24): search results rank by
+  closeness to what was typed instead of alphabetically, so
+  "project m" puts the Project M tracks on top instead of
+  burying them under Project 86 songs that only matched
+  "project" plus a stray letter "m" (Andrew, Dec 16, 2026).
+  The typed phrase in title/artist beats scattered words, whole
+  words beat prefixes beat substrings, one-letter words count
+  only as whole words, title outweighs artist/album/filename/
+  folder, and A-Z breaks ties. Typo-pass results rank by where
+  the near-miss landed. Static lists (All songs, folders,
+  Favorites) stay alphabetical, and the search queue follows
+  the displayed ranked order.

@@ -325,10 +325,12 @@ function rowEl(t, ctx){
   row.onclick=()=>playFromList(t, ctx);
   return row;
 }
-// Every song list is alphabetical by visible title, persistently:
-// All songs / folders / search are sorted server-side on every
-// page; Favorites are fetched once, sorted the same way here
-// (not heart-tap order), then paged from the sorted list.
+// Static lists are alphabetical by visible title, persistently:
+// All songs / folders are sorted server-side on every page, and
+// Favorites are fetched once, sorted the same way here (not
+// heart-tap order), then paged from the sorted list. Search
+// results instead arrive ranked by closeness to the query
+// (server-side, A-Z tie-break) and are shown as served.
 let favTracks = null;
 const byTitle = (a,b)=>(a.title||a.filename||'').localeCompare(
   b.title||b.filename||'', undefined, {numeric:true, sensitivity:'base'})

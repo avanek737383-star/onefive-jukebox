@@ -556,6 +556,58 @@ class JukeboxTest(unittest.TestCase):
         finally:
             server.TRACKS, server.ORDER = saved
 
+    def test_search_ranks_closest_first(self):
+        # Andrew, Dec 16, 2026: searching "project m" buried the
+        # Project M tracks under Project 86 songs -- results were
+        # alphabetical, and "m" substring-matched every haystack.
+        # Search now ranks by closeness (phrase, whole words,
+        # title > artist), A-Z tie-break; static lists stay A-Z.
+        tracks = [
+            {"title": "Normandy", "artist": "Project 86",
+             "album": "Rival Factions", "folder": "PVIII - C",
+             "rel": "PVIII - C/Normandy.mp3",
+             "filename": "Normandy.mp3"},
+            {"title": "Project M - Full Custom Soundtrack",
+             "artist": "Project M Development Team / Nintendo",
+             "album": "", "folder": "VGM NF & EDM",
+             "rel": "VGM NF & EDM/Project M.mp3",
+             "filename": "Project M - Full Custom.mp3"},
+            {"title": "Multi Man Melee 2 (Melee)",
+             "artist": "Project M / Nintendo",
+             "album": "", "folder": "VGM NF & EDM",
+             "rel": "VGM NF & EDM/Multi Man.mp3",
+             "filename": "Multi Man Melee 2.mp3"},
+            {"title": "Hello", "artist": "Adele", "album": "25",
+             "folder": "PVIII - S", "rel": "PVIII - S/Hello.m4a",
+             "filename": "Hello.m4a"},
+            {"title": "Say Hello Wave Goodbye", "artist": "Soft Cell",
+             "album": "", "folder": "PVIII - S",
+             "rel": "PVIII - S/Say Hello.mp3",
+             "filename": "Say Hello.mp3"},
+        ]
+        saved = (server.TRACKS, server.ORDER)
+        try:
+            server.TRACKS = {str(i): dict(t, id=str(i))
+                             for i, t in enumerate(tracks)}
+            server.ORDER = list(server.TRACKS)
+            titles = [t["title"]
+                      for t in server.filtered("project m", "")]
+            self.assertEqual(titles[-1], "Normandy")
+            self.assertEqual(
+                titles[0], "Project M - Full Custom Soundtrack")
+            self.assertIn("Multi Man Melee 2 (Melee)", titles[:2])
+            # Exact title beats the same word buried in a title.
+            titles = [t["title"]
+                      for t in server.filtered("hello", "")]
+            self.assertEqual(titles, ["Hello",
+                                      "Say Hello Wave Goodbye"])
+            # No query: static list stays alphabetical.
+            titles = [t["title"] for t in server.filtered("", "")]
+            self.assertEqual(titles, sorted(titles,
+                                            key=str.lower))
+        finally:
+            server.TRACKS, server.ORDER = saved
+
     def test_range_stream(self):
         tid = next(iter(server.TRACKS))
         # pick the mp3 (10000 bytes)
