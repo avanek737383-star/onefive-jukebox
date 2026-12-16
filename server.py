@@ -103,7 +103,8 @@ STAMPED_ART_HASHES = {
     "194aa9a5fe8071290b2c0494129aff130c632a5767368aa5faf66458e884acba",
 }
 
-# The grandparents shelf (Z2. GGP - Songz) is the same stamp pattern
+# The grandparents shelf (GGPS III, formerly Z2. GGP - Songz (1))
+# is the same stamp pattern
 # with one twist: 121 of its 180 tracks carry artist "GaGP" and the
 # same flag cover, and unlike Christmas/Study the true artist did
 # NOT survive in album-artist (empty on all 121). The album tag did
@@ -179,23 +180,23 @@ DISPLAY_OVERRIDES = {
         {"title": "You Shook Me", "artist": "Led Zeppelin",
          "album": "Led Zeppelin", "album_artist": "Led Zeppelin",
          "generic_artist": True},
-    ("00. Study Music XII.VIII", "01 Tramarack Pines.m4a"):
+    ("Study Music XII.VIII", "01 Tramarack Pines.m4a"):
         {"album": "Forest", "album_artist": "George Winston",
          "generic_artist": True},
-    ("00. Study Music XII.VIII", "10 Walking in the Air.m4a"):
+    ("Study Music XII.VIII", "10 Walking in the Air.m4a"):
         {"album": "Forest", "album_artist": "George Winston",
          "generic_artist": True},
-    ("00. Study Music XII.VIII", "11 Building the Snowman.m4a"):
+    ("Study Music XII.VIII", "11 Building the Snowman.m4a"):
         {"album": "Forest", "album_artist": "George Winston",
          "generic_artist": True},
-    ("00. Study Music XII.VIII",
+    ("Study Music XII.VIII",
      "12 The Snowman's Music Box Dance.m4a"):
         {"album": "Forest", "album_artist": "George Winston",
          "generic_artist": True},
-    ("00. Study Music XII.VIII", "03 Alexander's Ragtime Band.m4a"):
+    ("Study Music XII.VIII", "03 Alexander's Ragtime Band.m4a"):
         {"album": "Back to Titanic", "album_artist": "James Horner",
          "generic_artist": True},
-    ("00. Study Music XII.VIII", "10 Shore Never Reached.m4a"):
+    ("Study Music XII.VIII", "10 Shore Never Reached.m4a"):
         {"title": "A Shore Never Reached", "album": "Back to Titanic",
          "album_artist": "James Horner", "generic_artist": True},
 }
@@ -362,14 +363,45 @@ def artist_matches(result_artist, artist):
 # its song count fit on one line on Andrew's phone. The same day,
 # after Dads Other CDs merged into the Purchased shelves, Andrew
 # renamed "PVII - C" / "PVII - S" to "PVIII - C" / "PVIII - S".
+# On Dec 16, 2026 Andrew dropped the sort-forcing prefixes from
+# the canonical shelves so they file alphabetically in the
+# dropdown: "00. Study Music XII.VIII", "01. Non Study Music -
+# AI", "Z. Christmas Mix III", and "Z2. GGP - Songz (1)" became
+# "Study Music XII.VIII", "Non Study Music - AI",
+# "Christmas Mix III", and "GGPS III" (Good Grandparents Songs,
+# version III).
 LEGACY_FOLDER_NAMES = {
     "VGM NF & EDM": "VGM Not Full & EDM",
     "PVIII - C": "PVII - C",
     "PVIII - S": "PVII - S",
+    "Study Music XII.VIII": "00. Study Music XII.VIII",
+    "Non Study Music - AI": "01. Non Study Music - AI",
+    "Christmas Mix III": "Z. Christmas Mix III",
+    "GGPS III": "Z2. GGP - Songz (1)",
+}
+
+# Individual tracks Andrew moved between shelves (Dec 16, 2026:
+# the Cellofourte "Awake and Alive" -- a Skillet tribute -- sat
+# in Loose files and belongs in PVIII - C). Map the new path
+# back to the old one for id purposes, same reason as above.
+LEGACY_TRACK_RELS = {
+    os.path.join("PVIII - C", "04 Awake and Alive (1).m4a"):
+        "04 Awake and Alive (1).m4a",
 }
 
 
 def track_id(rel):
+    if rel in LEGACY_TRACK_RELS:
+        rel = LEGACY_TRACK_RELS[rel]
+    # The grandparents shelf's inner folder dropped its "Z2. "
+    # prefix the same day ("GGPS III/Z2. GGP - Songz" ->
+    # "GGPS III/GGP - Songz"); hash the full old path.
+    inner = os.path.join("GGPS III", "GGP - Songz") + os.sep
+    if rel.startswith(inner):
+        rel = (os.path.join("Z2. GGP - Songz (1)", "Z2. GGP - Songz")
+               + os.sep + rel[len(inner):])
+        return hashlib.sha1(
+            rel.encode("utf-8", "surrogateescape")).hexdigest()[:16]
     parts = rel.split(os.sep, 1)
     if len(parts) == 2 and parts[0] in LEGACY_FOLDER_NAMES:
         rel = LEGACY_FOLDER_NAMES[parts[0]] + os.sep + parts[1]

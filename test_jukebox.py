@@ -77,6 +77,30 @@ class JukeboxTest(unittest.TestCase):
             server.track_id("PVIII - C/song.mp3"),
             server.track_id("PVIII - S/song.mp3"))
 
+    def test_track_id_survives_canonical_shelf_renames(self):
+        # Dec 16, 2026: Andrew dropped the sort-forcing prefixes
+        # so the canonical shelves file alphabetically, and moved
+        # the loose Cellofourte "Awake and Alive" into PVIII - C.
+        # Ids must survive or Favorites/recent/index cache orphan.
+        for new, old in (
+                ("Study Music XII.VIII", "00. Study Music XII.VIII"),
+                ("Non Study Music - AI", "01. Non Study Music - AI"),
+                ("Christmas Mix III", "Z. Christmas Mix III"),
+                ("GGPS III", "Z2. GGP - Songz (1)")):
+            self.assertEqual(
+                server.track_id(new + "/song.mp3"),
+                server.track_id(old + "/song.mp3"))
+        self.assertEqual(
+            server.track_id("PVIII - C/04 Awake and Alive (1).m4a"),
+            server.track_id("04 Awake and Alive (1).m4a"))
+        self.assertNotEqual(
+            server.track_id("GGPS III/song.mp3"),
+            server.track_id("Christmas Mix III/song.mp3"))
+        self.assertEqual(
+            server.track_id("GGPS III/GGP - Songz/02 409.mp3"),
+            server.track_id(
+                "Z2. GGP - Songz (1)/Z2. GGP - Songz/02 409.mp3"))
+
     def test_guess_title_artist(self):
         self.assertEqual(server.guess_title_artist("01 - A - B.mp3"), ("B", "A"))
         self.assertEqual(server.guess_title_artist("Plain.mp3"), ("Plain", ""))
@@ -351,7 +375,7 @@ class JukeboxTest(unittest.TestCase):
                      "11 Building the Snowman.m4a",
                      "12 The Snowman's Music Box Dance.m4a"):
             override = server.DISPLAY_OVERRIDES[
-                ("00. Study Music XII.VIII", name)]
+                ("Study Music XII.VIII", name)]
             self.assertEqual(override["album"], "Forest")
             self.assertTrue(override["generic_artist"])
             forest_paths.add(server.enriched_art_path(
@@ -366,16 +390,16 @@ class JukeboxTest(unittest.TestCase):
             {"stamped_art": True, "folder": "PVIII - S"}))
         self.assertTrue(server.stamped_art_suppressed(
             {"stamped_art": True,
-             "folder": "00. Study Music XII.VIII"}))
+             "folder": "Study Music XII.VIII"}))
         self.assertFalse(server.stamped_art_suppressed(
             {"generic_artist": True, "stamped_art": False,
-             "folder": "00. Study Music XII.VIII"}))
+             "folder": "Study Music XII.VIII"}))
         # Horner Back to Titanic overrides share one art cache key.
         horner_paths = set()
         for name in ("03 Alexander's Ragtime Band.m4a",
                      "10 Shore Never Reached.m4a"):
             override = server.DISPLAY_OVERRIDES[
-                ("00. Study Music XII.VIII", name)]
+                ("Study Music XII.VIII", name)]
             self.assertEqual(override["album"], "Back to Titanic")
             horner_paths.add(server.enriched_art_path(
                 {"artist": "James Horner",

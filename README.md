@@ -323,3 +323,15 @@ Andrew's personal library, for Andrew's devices only.
   cases each get their own honest line, and a stale message no
   longer flashes while the next list loads (Andrew, Dec 16,
   2026).
+- Canonical shelf renames (v1.2.29): Andrew dropped the
+  sort-forcing prefixes so the shelves file alphabetically in
+  the dropdown (Dec 16, 2026): "00. Study Music XII.VIII" ->
+  "Study Music XII.VIII", "01. Non Study Music - AI" ->
+  "Non Study Music - AI", "Z. Christmas Mix III" ->
+  "Christmas Mix III", and "Z2. GGP - Songz (1)" -> "GGPS III"
+  (Good Grandparents Songs, version III). The loose Cellofourte
+  "Awake and Alive" (Skillet tribute) moved from Loose files
+  into PVIII - C, where a near-identical copy already lived;
+  both kept. Track ids hash the old folder names (and the old
+  loose path), so Favorites, recent, and the index cache
+  survive; Study display overrides re-keyed to the new name.
