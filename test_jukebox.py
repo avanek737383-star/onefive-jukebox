@@ -794,17 +794,21 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn("No favorites yet on this device".encode(), body)
         self.assertIn(b"$('empty').textContent = emptyMessage(ctx)", body)
         self.assertIn(b"This folder is empty.", body)
-        # Logo home (v1.2.31): large screens/tablets only, the
+        # Logo home (v1.2.31, mobile too v1.2.32): the
         # headphones + Jukebox title clears the search AND
-        # resets the dropdown to All songs, playback untouched
-        # (Andrew, Dec 16, 2026).
+        # resets the dropdown to All Songs (capital S, Andrew
+        # Dec 16, 2026) on EVERY viewport -- no width gate --
+        # playback untouched.
         self.assertIn(b'id="logoHome"', body)
         self.assertIn(b"function goHome()", body)
-        self.assertIn(b"matchMedia('(min-width: 768px) and (min-height: 600px)')", body)
+        self.assertNotIn(b"matchMedia", body)
+        self.assertNotIn(b"min-width:768px", body)
+        self.assertIn(b"cursor:pointer; touch-action:manipulation", body)
         self.assertIn(b"$('search').value=''", body)
         self.assertIn(b"$('folderSelect').value='all:'", body)
         self.assertIn(b"$('logoHome').onclick = goHome;", body)
-        self.assertIn(b"@media (min-width:768px) and (min-height:600px)", body)
+        self.assertIn(b"All Songs", body)
+        self.assertNotIn(b"All songs", body)
         self.assertIn(b"playbackState", body)
         self.assertIn(b"wantPlaying", body)
         # Compact header (v1.2.8): short title shares the launcher

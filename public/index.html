@@ -17,22 +17,21 @@
   header { padding: calc(env(safe-area-inset-top, 0px) + 14px) 16px 2px;
     text-align:center; }
   h1 { margin:0; font-size:26px; letter-spacing:.2px; white-space:nowrap; }
-  /* Logo home (v1.2.31, Andrew Dec 16, 2026): on large
-     desktop/tablet viewports the whole headphones + Jukebox
-     title is one button -- click clears the search field and
-     brings the list back to All songs, current song keeps
-     playing. Phones keep the plain title: no pointer, and the
-     click is a no-op in JS (the min-height also excludes a
-     phone in landscape). */
+  /* Logo home (v1.2.31, mobile too v1.2.32, Andrew Dec 16,
+     2026): the whole headphones + Jukebox title is one button
+     on EVERY viewport -- tap/click clears the search field and
+     brings the list back to All Songs, current song keeps
+     playing. Andrew first asked desktop/tablet only, then
+     said do it for mobile too, so there is no width gate. */
   #logoHome { font:inherit; letter-spacing:inherit; color:inherit;
     background:none; border:0; padding:2px 8px; margin:-2px -8px;
-    border-radius:12px; cursor:default; }
-  @media (min-width:768px) and (min-height:600px) {
-    #logoHome { cursor:pointer; }
+    border-radius:12px; cursor:pointer; touch-action:manipulation; }
+  #logoHome:active { opacity:.85; }
+  #logoHome:focus-visible { outline:2px solid #ff5da2;
+    outline-offset:2px; }
+  @media (hover:hover) {
     #logoHome:hover { color:#fff;
       text-shadow:0 0 18px rgba(255,93,162,.55); }
-    #logoHome:focus-visible { outline:2px solid #ff5da2;
-      outline-offset:2px; }
   }
   .sub { color:#b9aede; font-size:13px; margin-top:2px; min-height:16px;
     text-align:center; }
@@ -62,7 +61,7 @@
   button { font:inherit; cursor:pointer; }
   /* Folder picker (v1.2.7): replaces the top Shuffle button and the
      horizontally-scrolling folder chips, which hid most shelves
-     off-screen. All songs / Favorites first, folders A-Z. Shuffle
+     off-screen. All Songs / Favorites first, folders A-Z. Shuffle
      still lives in the player controls. */
   #folderSelect { flex:0 1 44%; min-width:138px; max-width:220px;
     font:inherit; font-size:16px; font-weight:700; color:#fff;
@@ -213,15 +212,15 @@
   <div id="loadBarWrap"><div id="loadBar"></div></div></div>
 
 <header>
-  <h1><button id="logoHome" type="button" title="Back to All songs"
-    aria-label="ONEFIVE Jukebox — back to All songs">🎧 Jukebox</button></h1>
+  <h1><button id="logoHome" type="button" title="Back to All Songs"
+    aria-label="ONEFIVE Jukebox — back to All Songs">🎧 Jukebox</button></h1>
   <div class="sub" id="stats">Your library, streamed from home. No copying files to your phone.</div>
 </header>
 
 <div class="bar">
   <input type="search" id="search" placeholder="Search" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
   <select id="folderSelect" aria-label="Folder">
-    <option value="all:">All songs</option>
+    <option value="all:">All Songs</option>
     <option value="fav:">♥ Favorites</option>
   </select>
 </div>
@@ -354,7 +353,7 @@ async function loadFolders(){
   const sel = $('folderSelect'); sel.innerHTML = '';
   const add = (label, val) => { const o=document.createElement('option');
     o.value=val; o.textContent=label; sel.appendChild(o); };
-  add('All songs', 'all:');
+  add('All Songs', 'all:');
   add('♥ Favorites', 'fav:');
   folders.sort((a,b)=>a.name.localeCompare(b.name, undefined,
     {numeric:true, sensitivity:'base'}))
@@ -397,7 +396,7 @@ function rowEl(t, ctx){
   return row;
 }
 // Static lists are alphabetical by visible title, persistently:
-// All songs / folders are sorted server-side on every page, and
+// All Songs / folders are sorted server-side on every page, and
 // Favorites are fetched once, sorted the same way here (not
 // heart-tap order), then paged from the sorted list. Search
 // results instead arrive ranked by closeness to the query
@@ -481,14 +480,13 @@ let searchTimer;
 $('search').addEventListener('input', e=>{ clearTimeout(searchTimer);
   searchTimer=setTimeout(()=>{ query=e.target.value.trim(); favOnly=false;
     syncFolderSelect(); resetList(); }, 300); });
-// Logo home (v1.2.31): large screens/tablets only (Andrew,
-// Dec 16, 2026). Clears the search field AND resets the shelf
-// dropdown to All songs -- not just an unfiltered view of
-// whatever folder was picked. Playback is deliberately
+// Logo home (v1.2.31, mobile too v1.2.32): every viewport
+// (Andrew, Dec 16, 2026). Clears the search field AND resets
+// the shelf dropdown to All Songs -- not just an unfiltered
+// view of whatever folder was picked. Playback is deliberately
 // untouched: audio, current, and the queue snapshot keep
 // playing exactly as they were; only the list goes home.
 function goHome(){
-  if (!window.matchMedia('(min-width: 768px) and (min-height: 600px)').matches) return;
   clearTimeout(searchTimer); query=''; $('search').value='';
   favOnly=false; folder=''; $('folderSelect').value='all:';
   resetList();
@@ -512,7 +510,7 @@ function queueLabel(){
   if (queueCtx.favOnly) return '♥ Favorites';
   if (queueCtx.q) return 'Search \u201c' + queueCtx.q + '\u201d' +
     (queue.length === 1 ? ' \u00b7 looping' : '');
-  return queueCtx.folder || 'All songs';
+  return queueCtx.folder || 'All Songs';
 }
 function updateQueueInfo(){
   $('nowQueue').textContent = queue.length && queuePos >= 0

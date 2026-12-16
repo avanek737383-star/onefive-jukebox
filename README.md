@@ -349,3 +349,10 @@ Andrew's personal library, for Andrew's devices only.
   list back to All songs, dropdown included, while the
   current song and its queue keep playing untouched. Phones
   keep the plain, non-clickable title.
+- Logo home on mobile + All Songs (v1.2.32): Andrew extended
+  the title tap to phones too (Dec 16, 2026) -- the v1.2.31
+  large-screen gate is gone, so tapping/clicking the
+  headphones + Jukebox title on any viewport clears the
+  search and returns to All Songs (now spelled with a capital
+  S in the dropdown, queue line, tooltip, and aria label),
+  current song and queue untouched.
