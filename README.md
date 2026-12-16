@@ -231,6 +231,14 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   the VGM rename), so Favorites, recent, and the index cache
   survive; curated display overrides were re-keyed to the new
   folder names, so Black Dog stays Black Dog. Files untouched.
+- Watch previous/next controls (v1.2.20): Andrew's Watch showed
+  only play/pause flanked by -10s/+10s, no previous/next (Dec 15,
+  2026). iOS prefers the +-10s seek pair over the track pair in
+  compact controls (Watch, lock screen, Dynamic Island) when both
+  are registered, and can ignore handlers bound before the element
+  becomes Now Playing. The seek pair is now explicitly cleared
+  (scrubber seekto stays) and Media Session binding re-runs on
+  every 'playing' event, so the Watch gets previous/next.
 - No wake-lock or fullscreen controls of its own — the Service
   Launcher's master Awake toggle covers it, per fleet convention.
 

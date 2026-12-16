@@ -562,7 +562,19 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"tryPlay", body)
         self.assertIn(b"on('nexttrack'", body)
         self.assertIn(b"on('previoustrack'", body)
-        self.assertIn(b"on('seekbackward'", body)
+        # Watch controls (v1.2.20): iOS prefers the +-10s seek pair
+        # over previous/next in compact controls when both are
+        # registered, and can ignore handlers bound before the
+        # element becomes Now Playing -- so seekbackward/forward
+        # are explicitly cleared, seekto (scrubber) stays, and
+        # binding re-runs on every 'playing' event.
+        self.assertIn(b"on('seekbackward', null)", body)
+        self.assertIn(b"on('seekforward', null)", body)
+        self.assertIn(b"on('seekto'", body)
+        self.assertNotIn(b"seekOffset", body)
+        self.assertIn(b"function bindMediaSession()", body)
+        self.assertIn(b"audio.addEventListener('playing', bindMediaSession)",
+                      body)
         self.assertIn(b"recoverStall", body)
         self.assertIn(b"playbackState", body)
         self.assertIn(b"wantPlaying", body)

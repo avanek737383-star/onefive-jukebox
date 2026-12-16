@@ -678,11 +678,21 @@ audio.addEventListener('timeupdate',()=>{
 });
 $('seek').addEventListener('input',e=>{
   if (audio.duration) audio.currentTime=audio.duration*e.target.value/1000; });
-if ('mediaSession' in navigator){
-  // Every handler bound to the one element; each wrapped because
-  // iOS throws on actions it does not support. Watch/lock-screen
-  // play after a rejected background advance must restart THIS
-  // element (blob src already set), not a fresh network load.
+// Watch / lock-screen / Dynamic Island controls (v1.2.20): Andrew's
+// Watch showed only play/pause flanked by -10s/+10s, no previous/
+// next (Dec 15, 2026). Two iOS traps caused that: (1) when both the
+// seek pair and the track pair are registered, iOS prefers the
+// +-10s seek buttons in the compact controls and hides previous/
+// next -- this is a music player, so the seek pair is explicitly
+// cleared (the scrubber still works via seekto); (2) handlers
+// registered before the element becomes Now Playing can be ignored,
+// so binding re-runs on every 'playing' event, not just page load.
+// Every handler is bound to the one element; each wrapped because
+// iOS throws on actions it does not support. Watch/lock-screen
+// play after a rejected background advance must restart THIS
+// element (blob src already set), not a fresh network load.
+function bindMediaSession(){
+  if (!('mediaSession' in navigator)) return;
   const on = (name, fn) => { try {
     navigator.mediaSession.setActionHandler(name, fn); } catch(e){} };
   on('play', ()=>{ wantPlaying=true; pendingPlay=false; playRetries=0;
@@ -697,14 +707,11 @@ if ('mediaSession' in navigator){
     else playAt(queuePos-1); });
   on('seekto', e=>{ if (e.seekTime != null){
     audio.currentTime=e.seekTime; updatePositionState(); } });
-  on('seekbackward', e=>{ audio.currentTime =
-    Math.max(0, audio.currentTime - (e.seekOffset || 10));
-    updatePositionState(); });
-  on('seekforward', e=>{ audio.currentTime =
-    Math.min(isFinite(audio.duration) ? audio.duration : 1e9,
-             audio.currentTime + (e.seekOffset || 10));
-    updatePositionState(); });
+  on('seekbackward', null);
+  on('seekforward', null);
 }
+bindMediaSession();
+audio.addEventListener('playing', bindMediaSession);
 // Honest loading overlay: eases to 90%, 100% only when first page is in.
 let pct=0; const tick=setInterval(()=>{ pct=Math.min(pct+Math.random()*14,90);
   $('loadPct').textContent=Math.round(pct)+'%'; $('loadBar').style.width=pct+'%'; },160);
