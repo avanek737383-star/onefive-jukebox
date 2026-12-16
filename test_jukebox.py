@@ -398,7 +398,10 @@ class JukeboxTest(unittest.TestCase):
                       "WOW Hits 2015", "Bravo Hits 73",
                       "Radio 538: Hitzone 52",
                       "X 2005: 17 Christian Rock Hits!",
-                      "The Essential Pop Sampler"):
+                      "The Essential Pop Sampler",
+                      "Now Best - That's What I Call Music!",
+                      "Concrete Approved: March Sampler 2007",
+                      "From Under The Cork Tree - Album Sampler"):
             self.assertTrue(server.is_compilation_album(album), album)
         # An artist's own hits/collection/soundtrack covers and
         # ordinary albums (Kutless Believer) are real art.

@@ -94,7 +94,7 @@ GENERIC_ALBUM_RE = re.compile(
 # Various-artist compilation series whose embedded cover is the
 # compilation's generic sleeve, not the song's album art (Andrew,
 # Dec 16, 2026: Skillet "Hero" wore Promo Only pink circles and
-# Matchbox Twenty "3 A.M." wore a KISA volume cover; audited 116
+# Matchbox Twenty "3 A.M." wore a KISA volume cover; audited 119
 # tracks in these series before the duplicate Hero was removed).
 # Deliberately narrow: an artist's own Greatest Hits / Best Of /
 # Collection and soundtrack albums keep their real covers. For
@@ -118,7 +118,9 @@ COMPILATION_ALBUM_RE = re.compile(
     r"essential r&b:.*\bhits\b|best of y2k hits\b|"
     r"70s hits:|101 ultimate 80s\b|"
     r"\u00f63 greatest hits \d+\b|greatest hits \d{4}\b|"
-    r"christmas greatest hits\b)",
+    r"christmas greatest hits\b|"
+    r"now best - that[\u2019']s what i call music|"
+    r".*\bsampler\b.*)",
     re.IGNORECASE)
 
 

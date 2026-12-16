@@ -440,7 +440,7 @@ Andrew's personal library, for Andrew's devices only.
 - Compilation sleeves + same-song double-click (v1.2.40):
   Skillet "Hero" wore a Promo Only compilation cover and
   Matchbox Twenty "3 A.M." wore a KISA volume cover (Andrew,
-  Dec 16, 2026) -- and the generic pass was wider: 116 tracks
+  Dec 16, 2026) -- and the generic pass was wider: 119 tracks
   sat in known various-artist compilation series (Promo Only,
   KISA, NOW, WOW/Bravo hits, Radio 538 Hitzone, samplers and
   friends). Those sleeves are never served now; real art is
@@ -483,3 +483,9 @@ Andrew's personal library, for Andrew's devices only.
   untouched.
 - VGM art fetch fix (v1.2.46): keep Wikimedia thumbnail size
   as served; rewriting to 600px drew HTTP 400 for some covers.
+- Compilation sampler catch (v1.2.47): three more sleeves the
+  first pass missed -- "Now Best - That's What I Call
+  Music!", a Concrete Approved sampler, and a Fall Out Boy
+  album sampler -- now count as compilation art too, for
+  118 compilation-sleeve tracks remaining after the Hero
+  duplicate removal (Andrew, Dec 16, 2026).
