@@ -1445,6 +1445,8 @@ class JukeboxTest(unittest.TestCase):
         # mentions Ultimate does not.
         for fname in (
                 "Super Smash Bros Ultimate OST.mp3",
+                "Super Smash Bros. Ultimate Music OST "
+                "Soundtrack.opus",
                 "Ashley's Song - Super Smash Bros. Ultimate "
                 "Soundtrack [zjEcKBEiw1Y].opus"):
             ult = {"id": "ult", "title": "Ultimate", "artist": "",

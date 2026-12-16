@@ -330,9 +330,11 @@ DISPLAY_OVERRIDES = {
     # Andrew-supplied box art in CURATED_ART_PATTERNS below.
     # Breath of the Wild was re-shelved complete (6h23m) on
     # Dec 16, 2026 from a single file Andrew supplied, remuxed
-    # WebM->Opus losslessly; Tears of the Kingdom is still
-    # pulled pending its 5 Nintendo-blocked tracks, and Smash
-    # Ultimate stayed unmerged pending its bot-gated 35.
+    # WebM->Opus losslessly. Smash Ultimate landed complete
+    # the same day (26h40m, all 381 tracks merged by AGY
+    # after the bot-gated 35 were retried) and was shelved
+    # in VGM - Full; Tears of the Kingdom's incomplete merge
+    # was deleted pending a complete re-download.
     ("VGM - Full",
      "The Legend of Zelda - Breath of the Wild Soundtrack.opus"):
         {"title": "The Legend of Zelda: Breath of the Wild OST",
@@ -356,6 +358,12 @@ DISPLAY_OVERRIDES = {
     ("VGM - Full", "Punch Out!! - Soundtracks.flac"):
         {"title": "Punch-Out!! OST",
          "artist": "Nintendo", "album": "Punch-Out!!",
+         "album_artist": "Nintendo"},
+    ("VGM - Full",
+     "Super Smash Bros. Ultimate Music OST Soundtrack.opus"):
+        {"title": "Super Smash Bros. Ultimate OST",
+         "artist": "Nintendo",
+         "album": "Super Smash Bros. Ultimate",
          "album_artist": "Nintendo"},
 }
 
@@ -425,6 +433,8 @@ CURATED_ART_OVERRIDES = {
     # "Ultimate Expanded Soundtrack" in their album tag and
     # must not be dressed in Ultimate art. Files untouched.
     "Super Smash Bros Ultimate OST.mp3":
+        "super-smash-bros-ultimate.jpg",
+    "Super Smash Bros. Ultimate Music OST Soundtrack.opus":
         "super-smash-bros-ultimate.jpg",
     "Ashley's Song - Super Smash Bros. Ultimate Soundtrack "
     "[zjEcKBEiw1Y].opus":
@@ -551,7 +561,7 @@ CURATED_ART_PATTERNS = [
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "23"
+CURATED_ART_VERSION = "24"
 
 
 def curated_art_path(track):

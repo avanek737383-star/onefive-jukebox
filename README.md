@@ -670,3 +670,15 @@ Andrew's personal library, for Andrew's devices only.
   before; the incomplete copy and the Mac originals were
   deleted after SHA-256 verification. Tears of the Kingdom
   remains pulled pending its 5 blocked tracks.
+
+- Smash Ultimate OST shelved complete (v1.2.70): AGY merged
+  all 381 tracks (26h40m, 1.2 GB Opus) after the bot-gated
+  final 35 were retried, and copied the single file into
+  VGM - Full over Tailscale SMB (Dec 16, 2026). A display
+  override names it like its VGM - Full siblings and
+  Andrew's supplied key art covers it by exact filename --
+  still not pattern-keyed, so Brawl disk-project tracks
+  tagged "Ultimate Expanded Soundtrack" keep their own
+  art. The incomplete Tears of the Kingdom merge was
+  deleted the same afternoon pending a complete
+  re-download; Breath of the Wild is already complete.
