@@ -324,9 +324,9 @@ class JukeboxTest(unittest.TestCase):
             {"id": "h", "artist": "Suno AI", "album": "Sessions",
              "art": False, "embedded_art": False,
              "generic_artist": True, "stamped_art": True})
-        self.assertEqual(server.apply_borrowed_art(tracks), 3)
+        self.assertEqual(server.apply_borrowed_art(tracks), 2)
         self.assertNotIn("art_from", tracks[6])
-        self.assertEqual(tracks[7]["art_from"], "g")
+        self.assertNotIn("art_from", tracks[7])
         self.assertTrue(tracks[1]["art"])
         self.assertEqual(tracks[1]["art_from"], "a")
         self.assertFalse(tracks[2]["art"])
@@ -892,6 +892,80 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b'id="fuzzyNote"', body)
         self.assertIn(b"No exact match", body)
         self.assertIn(b"$('fuzzyNote').hidden = !data.fuzzy", body)
+
+    def test_generated_ai_covers(self):
+        # Andrew, Dec 16, 2026: AI songs shared one generic cover
+        # (413/419 on Non Study Music - AI, 532 Study Suno
+        # Sessions, 283 more with none). Each gets a unique drawn
+        # cover from its title; genuine one-off embedded covers
+        # and non-AI tracks are untouched.
+        generic = next(iter(server.AI_GENERIC_ART_HASHES))
+        shared = {"id": "a1", "title": "5G Everywhere",
+                  "artist": "Andrew Van Ek & Suno AI",
+                  "filename": "5G Everywhere.m4a",
+                  "embedded_art": True, "art_hash": generic}
+        no_art = {"id": "a2", "title": "Quiet Coffee Pages (v4)",
+                  "artist": "Suno AI", "filename": "x.m4a",
+                  "embedded_art": False, "art_hash": ""}
+        genuine = {"id": "a3", "title": "Bayou of His Love",
+                   "artist": "Suno AI", "filename": "y.m4a",
+                   "embedded_art": True, "art_hash": "f" * 64}
+        not_ai = {"id": "a4", "title": "5G Everywhere",
+                  "artist": "Someone Else", "filename": "z.mp3",
+                  "embedded_art": False, "art_hash": ""}
+        self.assertTrue(server.uses_generated_ai_cover(shared))
+        self.assertTrue(server.uses_generated_ai_cover(no_art))
+        self.assertFalse(server.uses_generated_ai_cover(genuine))
+        self.assertFalse(server.uses_generated_ai_cover(not_ai))
+        svg = server.ai_cover_svg(shared)
+        # Andrew's example: the 5G token big inside the art, plus
+        # the full title and artist.
+        self.assertIn(">5G</text>", svg)
+        self.assertIn("5G Everywhere", svg)
+        self.assertIn("Andrew Van Ek &amp; Suno AI", svg)
+        # Deterministic per track, distinct across tracks even
+        # when the title repeats (alternate takes).
+        self.assertEqual(svg, server.ai_cover_svg(shared))
+        twin = dict(shared, id="a9",
+                    filename="5G Everywhere (1).m4a")
+        self.assertNotEqual(svg, server.ai_cover_svg(twin))
+        # Take markers move to a badge; XML is escaped.
+        svg2 = server.ai_cover_svg(no_art)
+        self.assertIn("Quiet Coffee", svg2)
+        self.assertIn(">Pages</text>", svg2)
+        self.assertIn(">v4</text>", svg2)
+        self.assertNotIn("(v4)", svg2)
+        evil = dict(no_art, title="A & B <Live>")
+        self.assertIn("A &amp; B &lt;Live&gt;",
+                      server.ai_cover_svg(evil))
+        # Pre-v5 cache entries for AI tracks re-read (art_hash);
+        # non-AI entries stay usable.
+        cached = {"mtime": 1, "size": 2, "meta": {
+            "v": 4, "artist": "Andrew Van Ek & Suno AI"}}
+        track = {"mtime": 1, "size": 2, "folder": "f",
+                 "filename": "x.m4a"}
+        self.assertFalse(server.cache_usable(cached, track))
+        cached["meta"] = {"v": 4, "artist": "Someone Else"}
+        self.assertTrue(server.cache_usable(cached, track))
+        # The art endpoint serves the drawn cover (SVG, and PNG
+        # for lock-screen artwork when the renderer is present),
+        # and public_track carries the cache-buster.
+        server.TRACKS["a1"] = dict(shared, art=True)
+        try:
+            status, headers, body = self.get("/api/art/a1?v=1")
+            self.assertEqual(status, 200)
+            self.assertEqual(headers["Content-Type"],
+                             "image/svg+xml")
+            self.assertIn(b"5G Everywhere", body)
+            self.assertEqual(
+                server.public_track(server.TRACKS["a1"])["art_v"],
+                server.AI_COVER_VERSION)
+            status, headers, body = self.get("/api/art/a1?png=1")
+            self.assertEqual(status, 200)
+            self.assertIn(headers["Content-Type"],
+                          ("image/png", "image/svg+xml"))
+        finally:
+            del server.TRACKS["a1"]
 
     def test_favicon_and_manifest_icons(self):
         for path, ctype in (("/favicon.svg", "image/svg+xml"),

@@ -9,7 +9,9 @@ on exFAT takes minutes; the library is browsable by filename/folder
 immediately and enriches as indexing progresses.
 """
 import hashlib
+import html
 import json
+import math
 import mimetypes
 import os
 import re
@@ -596,7 +598,11 @@ def read_tags(track):
     art_data = _embedded_art_data(audio)
     if art_data:
         meta["art"] = True
-        if hashlib.sha256(art_data).hexdigest() in STAMPED_ART_HASHES:
+        # v5: the embedded cover's own hash, so the two shared
+        # Suno Sessions covers can be told apart from genuine
+        # one-off AI covers (see uses_generated_ai_cover).
+        meta["art_hash"] = hashlib.sha256(art_data).hexdigest()
+        if meta["art_hash"] in STAMPED_ART_HASHES:
             meta["stamped_art"] = True
     # A leading track number baked into the title tag ("03 You
     # Really Got Me", "07 - Wearing White") is not part of the
@@ -609,7 +615,7 @@ def read_tags(track):
         (track.get("folder", ""), track.get("filename", "")))
     if override:
         meta.update(override)
-    meta["v"] = 4
+    meta["v"] = 5
     return {k: v for k, v in meta.items() if v not in ("", None, False)}
 
 
@@ -630,6 +636,12 @@ def cache_usable(cached, track):
     # cached before it must re-read so the eagle/flag covers are
     # recognised (and genuine covers on those tracks kept).
     if meta.get("generic_artist") and meta.get("v", 0) < 4:
+        return False
+    # v5 added the embedded-art hash; AI tracks cached before it
+    # must re-read so shared Suno Sessions covers are recognised
+    # (and genuine one-off AI covers kept).
+    if meta.get("v", 0) < 5 and is_ai_track(
+            {"artist": meta.get("artist", "")}):
         return False
     return not is_generic_artist(meta.get("artist", ""))
 
@@ -662,6 +674,7 @@ def apply_borrowed_art(tracks):
     donors = {}
     for t in tracks:
         if t.get("embedded_art") and not t.get("stamped_art") \
+                and not uses_generated_ai_cover(t) \
                 and t.get("artist") and t.get("album"):
             key = (norm_text(primary_artist(t["artist"])),
                    norm_album(t["album"]))
@@ -672,7 +685,8 @@ def apply_borrowed_art(tracks):
         # real artist+album resolved (donors are never stamped, so
         # the eagle/flag covers themselves are never borrowed; a
         # generic-labelled track with a genuine cover keeps it).
-        if (t.get("art") and not t.get("stamped_art")) \
+        if uses_generated_ai_cover(t) \
+                or (t.get("art") and not t.get("stamped_art")) \
                 or not t.get("artist") or not t.get("album"):
             continue
         donor = donors.get((norm_text(primary_artist(t["artist"])),
@@ -765,6 +779,482 @@ def stamped_art_suppressed(track):
     return bool(track.get("stamped_art"))
 
 
+# --- Generated covers for Andrew's AI songs (v1.2.33) -----------------
+# Audited Dec 16, 2026: 413 of 419 tracks on "01. Non Study Music -
+# AI" embed the exact same cover image, all 532 "Study Music: The
+# Suno Sessions" tracks embed one other shared cover, and 283 more
+# Suno tracks on the Study shelf have no cover at all. Andrew asked
+# for a uniquely generated cover per song, based on the title (his
+# example: "5G" big inside the art for 5G Everywhere). The six AI
+# tracks with genuine one-off embedded covers keep them: generation
+# only replaces the two known shared covers (hash-matched, like the
+# stamped playlist covers above) or missing art. Files are never
+# rewritten; the cover is drawn presentation-side as SVG (instant,
+# crisp at any size, new AI songs get one automatically), with a
+# cached PNG rendering for Media Session lock-screen artwork, which
+# does not reliably accept SVG. The drawing is deterministic per
+# track, so duplicate titles / alternate takes still differ.
+AI_GENERIC_ART_HASHES = {
+    # Shared "Non-Study Music: The Suno Sessions" cover (122,381
+    # bytes, on 413 tracks).
+    "bd519a17ecfa141b3aebabf8a353ace675fdd379915681ce43e4e9c0902da1c1",
+    # Shared "Study Music: The Suno Sessions" cover (90,426 bytes,
+    # on 532 tracks).
+    "9af9bf8f00be6135693fb1a0eac90dbab46e347daa4fd7b3162cece8f413701c",
+}
+AI_COVER_VERSION = "1"
+_AI_PNG_LOCK = threading.Lock()
+
+_AI_PALETTES = [
+    ("#1b1035", "#6d28d9", "#ec4899", "#fbbf24"),
+    ("#062a33", "#0e7490", "#2dd4bf", "#fde68a"),
+    ("#2b0a12", "#be123c", "#fb7185", "#fde68a"),
+    ("#101827", "#2563eb", "#38bdf8", "#a5f3fc"),
+    ("#1a2e05", "#4d7c0f", "#a3e635", "#fef08a"),
+    ("#2e1065", "#7c3aed", "#c084fc", "#fbcfe8"),
+    ("#431407", "#ea580c", "#fbbf24", "#fff7ed"),
+    ("#082f2e", "#0f766e", "#5eead4", "#fef9c3"),
+    ("#111827", "#475569", "#94a3b8", "#facc15"),
+    ("#3b0764", "#9333ea", "#f472b6", "#bfdbfe"),
+    ("#0c1a2e", "#0369a1", "#22d3ee", "#fda4af"),
+    ("#331a00", "#b45309", "#f59e0b", "#fde68a"),
+]
+# Title keyword -> motif, first match wins. Word boundaries where a
+# substring would lie ("Heartland" is not a heart song).
+_AI_MOTIFS = [
+    (r"\b[2345]g\b|signal|wireless|digital|electric|circuit|"
+     r"windows|computer|machine|robot|pixel|\bcode\b", "signal"),
+    (r"coffee|caffeine|\bbrew\b|espresso|latte", "coffee"),
+    (r"midnight|\bnight\b|moon|\bstars?\b|dream|sleep|quiet|"
+     r"whisper", "moon"),
+    (r"\b(love|heart|kiss|valentine)\b", "heart"),
+    (r"ocean|\bsea\b|lake|water|rain|river|wave|beach|bayou",
+     "waves"),
+    (r"fire|flame|sunshine|summer|\bsun\b|golden|\bheat\b", "sun"),
+    (r"\broad\b|highway|drive|driving|\bcar\b|truck|journey|"
+     r"\bmiles\b", "road"),
+    (r"rocket|\bspace\b|orbit|galaxy|astronaut", "orbit"),
+    (r"snow|winter|christmas|frost|\bice\b", "snow"),
+    (r"\bgod\b|heaven|grace|faith|angel|holy|church|prayer",
+     "rays"),
+    (r"study|focus|pages|\bbook\b|library|\bmind\b|learn", "book"),
+    (r"steam|train|railway", "steam"),
+    (r"mountain|forest|\btree\b|garden|flower|spring|meadow",
+     "hills"),
+    (r"guitar|fiddle|strings|music|\bsong\b|melody|swing|jazz|"
+     r"groove|rhythm|dance|baila", "bars"),
+]
+
+
+def is_ai_track(track):
+    """Andrew's own AI songs, by artist credit. The two pre-Suno
+    rips stamped album-artist "Suno AI" resolve to their composer
+    in read_tags, so they are not claimed here."""
+    artist = (track.get("artist") or "").strip().lower()
+    return "suno ai" in artist or artist == "andrewdabeast25"
+
+
+def uses_generated_ai_cover(track):
+    """True when the jukebox draws this track's cover itself: an AI
+    song whose embedded art is one of the two shared Suno Sessions
+    covers, or which has no embedded art at all. A genuine one-off
+    embedded cover always wins."""
+    if not is_ai_track(track):
+        return False
+    if not track.get("embedded_art"):
+        return True
+    return track.get("art_hash", "") in AI_GENERIC_ART_HASHES
+
+
+def _ai_cover_title(title):
+    """(display title, version badge): trailing take markers --
+    (v4), (1), (v2, Suno v4), (alt) -- move to a small badge so
+    the title itself gets the big type."""
+    version = ""
+    text = (title or "").strip()
+    while True:
+        match = re.search(
+            r"\s*\((v\d+|alt|\d+|v\d+,\s*Suno v\d+)\)\s*$",
+            text, re.IGNORECASE)
+        if not match:
+            break
+        if not version:
+            version = match.group(1)
+        text = text[:match.start()].rstrip()
+    return text or (title or "").strip(), version
+
+
+def _ai_wrap(text, max_chars):
+    lines, cur = [], ""
+    for word in text.split():
+        if len(word) > max_chars:
+            if cur:
+                lines.append(cur)
+                cur = ""
+            lines.append(word)
+        elif not cur:
+            cur = word
+        elif len(cur) + 1 + len(word) <= max_chars:
+            cur += " " + word
+        else:
+            lines.append(cur)
+            cur = word
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def _ai_motif_svg(kind, accent, accent2, seed):
+    cx, cy = 300, 215
+    parts = []
+    if kind == "signal":
+        for i, r in enumerate((55, 105, 155)):
+            parts.append(
+                f'<path d="M {cx-r} {cy+40} A {r} {r} 0 0 1 '
+                f'{cx+r} {cy+40}" fill="none" stroke="{accent}" '
+                f'stroke-width="22" stroke-linecap="round" '
+                f'opacity="{0.95-i*0.25}"/>')
+        parts.append(
+            f'<circle cx="{cx}" cy="{cy+55}" r="30" '
+            f'fill="{accent2}"/>')
+    elif kind == "moon":
+        parts.append(
+            f'<circle cx="{cx+30}" cy="{cy}" r="105" '
+            f'fill="{accent2}"/>')
+        for dx, dy, r in ((-38, -28, 20), (28, 34, 15),
+                          (52, -52, 11), (-8, 62, 12)):
+            parts.append(
+                f'<circle cx="{cx+30+dx}" cy="{cy+dy}" r="{r}" '
+                f'fill="#d97706" opacity="0.18"/>')
+        for i in range(14):
+            x = 60 + ((seed * (i + 7)) % 480)
+            y = 45 + ((seed * (i + 13)) % 300)
+            parts.append(
+                f'<circle cx="{x}" cy="{y}" r="{3 + (i % 3) * 2}" '
+                f'fill="#fff" opacity="0.8"/>')
+    elif kind == "heart":
+        parts.append(
+            f'<path d="M {cx} {cy+130} C {cx-170} {cy+10} '
+            f'{cx-120} {cy-130} {cx-45} {cy-130} C {cx-12} {cy-130} '
+            f'{cx} {cy-100} {cx} {cy-82} C {cx} {cy-100} '
+            f'{cx+12} {cy-130} {cx+45} {cy-130} C {cx+120} {cy-130} '
+            f'{cx+170} {cy+10} {cx} {cy+130} Z" fill="{accent}"/>')
+        parts.append(
+            f'<circle cx="{cx-58}" cy="{cy-62}" r="20" fill="#fff" '
+            f'opacity="0.35"/>')
+    elif kind == "sun":
+        for i in range(12):
+            angle = math.radians(i * 30 + (seed % 15))
+            x1 = cx + 118 * math.cos(angle)
+            y1 = cy + 118 * math.sin(angle)
+            x2 = cx + 168 * math.cos(angle)
+            y2 = cy + 168 * math.sin(angle)
+            parts.append(
+                f'<line x1="{x1:.0f}" y1="{y1:.0f}" x2="{x2:.0f}" '
+                f'y2="{y2:.0f}" stroke="{accent2}" stroke-width="16" '
+                f'stroke-linecap="round"/>')
+        parts.append(
+            f'<circle cx="{cx}" cy="{cy}" r="95" fill="{accent}"/>')
+        parts.append(
+            f'<circle cx="{cx}" cy="{cy}" r="95" fill="{accent2}" '
+            f'opacity="0.25"/>')
+    elif kind == "waves":
+        for i in range(4):
+            y = cy - 75 + i * 52
+            color = accent if i % 2 == 0 else accent2
+            parts.append(
+                f'<path d="M 55 {y} Q 140 {y-48} 225 {y} T 395 {y} '
+                f'T 565 {y}" fill="none" stroke="{color}" '
+                f'stroke-width="20" stroke-linecap="round" '
+                f'opacity="{1-i*0.16}"/>')
+    elif kind == "road":
+        parts.append(
+            '<polygon points="255,360 345,360 318,80 282,80" '
+            'fill="#0f172a" opacity="0.75"/>')
+        for i in range(5):
+            y = 110 + i * 52
+            w = 5 + i * 3
+            parts.append(
+                f'<rect x="{300-w/2}" y="{y}" width="{w}" '
+                f'height="{22+i*5}" rx="4" fill="{accent2}"/>')
+        parts.append(
+            f'<circle cx="455" cy="105" r="42" fill="{accent}"/>')
+    elif kind == "orbit":
+        parts.append(
+            f'<circle cx="{cx}" cy="{cy}" r="72" fill="{accent}"/>')
+        parts.append(
+            f'<ellipse cx="{cx}" cy="{cy}" rx="185" ry="58" '
+            f'fill="none" stroke="{accent2}" stroke-width="15" '
+            f'transform="rotate(-18 {cx} {cy})"/>')
+        parts.append(
+            f'<circle cx="{cx+150}" cy="{cy-92}" r="20" '
+            f'fill="#fff"/>')
+    elif kind == "snow":
+        for i in range(6):
+            angle = math.radians(i * 60)
+            x = cx + 135 * math.cos(angle)
+            y = cy + 135 * math.sin(angle)
+            parts.append(
+                f'<line x1="{cx}" y1="{cy}" x2="{x:.0f}" '
+                f'y2="{y:.0f}" stroke="#fff" stroke-width="15" '
+                f'stroke-linecap="round"/>')
+            for t in (0.55, 0.8):
+                bx = cx + 135 * t * math.cos(angle)
+                by = cy + 135 * t * math.sin(angle)
+                for da in (-0.7, 0.7):
+                    ex = bx + 42 * math.cos(angle + da)
+                    ey = by + 42 * math.sin(angle + da)
+                    parts.append(
+                        f'<line x1="{bx:.0f}" y1="{by:.0f}" '
+                        f'x2="{ex:.0f}" y2="{ey:.0f}" '
+                        f'stroke="{accent2}" stroke-width="10" '
+                        f'stroke-linecap="round"/>')
+        parts.append(
+            f'<circle cx="{cx}" cy="{cy}" r="24" fill="{accent}"/>')
+    elif kind == "rays":
+        for i in range(9):
+            angle = math.radians(-160 + i * 20)
+            x = cx + 210 * math.cos(angle)
+            y = 360 + 210 * math.sin(angle)
+            parts.append(
+                f'<line x1="{cx}" y1="360" x2="{x:.0f}" '
+                f'y2="{y:.0f}" stroke="{accent2}" stroke-width="13" '
+                f'stroke-linecap="round" opacity="0.75"/>')
+        parts.append(
+            f'<circle cx="{cx}" cy="360" r="58" fill="{accent}"/>')
+    elif kind == "book":
+        parts.append(
+            f'<path d="M {cx} {cy-95} C {cx-70} {cy-130} '
+            f'{cx-140} {cy-120} {cx-175} {cy-95} L {cx-175} {cy+105} '
+            f'C {cx-130} {cy+78} {cx-62} {cy+82} {cx} {cy+112} '
+            f'C {cx+62} {cy+82} {cx+130} {cy+78} {cx+175} {cy+105} '
+            f'L {cx+175} {cy-95} C {cx+140} {cy-120} {cx+70} {cy-130} '
+            f'{cx} {cy-95} Z" fill="#fff" opacity="0.94"/>')
+        parts.append(
+            f'<line x1="{cx}" y1="{cy-95}" x2="{cx}" y2="{cy+112}" '
+            f'stroke="{accent}" stroke-width="8"/>')
+        for i in range(4):
+            y = cy - 48 + i * 36
+            parts.append(
+                f'<line x1="{cx-140}" y1="{y}" x2="{cx-32}" '
+                f'y2="{y-8}" stroke="{accent}" stroke-width="9" '
+                f'stroke-linecap="round" opacity="0.65"/>')
+            parts.append(
+                f'<line x1="{cx+32}" y1="{y-8}" x2="{cx+140}" '
+                f'y2="{y}" stroke="{accent}" stroke-width="9" '
+                f'stroke-linecap="round" opacity="0.65"/>')
+    elif kind == "coffee":
+        parts.append(
+            f'<path d="M {cx-110} {cy-55} L {cx+110} {cy-55} '
+            f'L {cx+82} {cy+105} L {cx-82} {cy+105} Z" fill="#fff" '
+            f'opacity="0.95"/>')
+        parts.append(
+            f'<path d="M {cx+110} {cy-25} C {cx+175} {cy-25} '
+            f'{cx+175} {cy+55} {cx+88} {cy+58}" fill="none" '
+            f'stroke="#fff" stroke-width="24"/>')
+        parts.append(
+            f'<rect x="{cx-110}" y="{cy-55}" width="220" '
+            f'height="30" fill="{accent}"/>')
+        for dx in (-55, 0, 55):
+            parts.append(
+                f'<path d="M {cx+dx} {cy-95} C {cx+dx-24} {cy-130} '
+                f'{cx+dx+24} {cy-150} {cx+dx} {cy-185}" fill="none" '
+                f'stroke="{accent2}" stroke-width="13" '
+                f'stroke-linecap="round"/>')
+    elif kind == "hills":
+        parts.append(
+            f'<circle cx="450" cy="105" r="48" fill="{accent2}"/>')
+        parts.append(
+            f'<path d="M 0 360 Q 150 190 320 320 T 600 300 '
+            f'L 600 390 L 0 390 Z" fill="{accent}" opacity="0.85"/>')
+        parts.append(
+            '<path d="M 0 390 Q 200 260 390 365 T 600 350 '
+            'L 600 410 L 0 410 Z" fill="#000" opacity="0.25"/>')
+        for x, h in ((130, 120), (205, 85), (470, 105)):
+            parts.append(
+                f'<polygon points="{x},{330-h} {x-38},330 '
+                f'{x+38},330" fill="#052e16" opacity="0.8"/>')
+    elif kind == "steam":
+        for i in range(4):
+            x = 150 + i * 95
+            color = accent if i % 2 == 0 else accent2
+            parts.append(
+                f'<path d="M {x} 330 C {x-45} 260 {x+45} 220 '
+                f'{x} 140 C {x-35} 85 {x+30} 65 {x} 25" fill="none" '
+                f'stroke="{color}" stroke-width="19" '
+                f'stroke-linecap="round" opacity="{0.95-i*0.13}"/>')
+    else:  # bars: seeded equalizer, the default motif
+        heights = [70, 130, 195, 110, 225, 150, 85, 170, 120]
+        for i, h in enumerate(heights):
+            hh = h * (0.75 + ((seed >> (i % 7)) % 40) / 100)
+            x = 92 + i * 48
+            color = accent if i % 2 == 0 else accent2
+            parts.append(
+                f'<rect x="{x}" y="{360-hh:.0f}" width="30" '
+                f'height="{hh:.0f}" rx="15" fill="{color}" '
+                f'opacity="{0.72 + (i % 3) * 0.12}"/>')
+    return "\n".join(parts)
+
+
+def ai_cover_svg(track):
+    """A unique 600x600 cover for one AI song, drawn from its
+    title: keyword motif (coffee cup, moon, waves, signal arcs...)
+    or a seeded equalizer, a hero token for titles like
+    "5G Everywhere" (Andrew's example), the title in big type, and
+    a take badge. Deterministic per track id, so the same song
+    always shows the same cover and alternate takes differ."""
+    title = track.get("title") or os.path.splitext(
+        track.get("filename", ""))[0] or "Untitled"
+    artist = track.get("artist") or "Andrew Van Ek & Suno AI"
+    if artist.strip().lower() == "andrewdabeast25":
+        artist = "Andrew Van Ek"
+    seed_key = "|".join((track.get("id", ""), title,
+                         track.get("filename", "")))
+    seed = int(hashlib.sha256(seed_key.encode()).hexdigest()[:12], 16)
+    bg, mid, accent, accent2 = _AI_PALETTES[seed % len(_AI_PALETTES)]
+    clean, version = _ai_cover_title(title)
+    kind = "bars"
+    for pattern, name in _AI_MOTIFS:
+        if re.search(pattern, clean, re.IGNORECASE):
+            kind = name
+            break
+    # Keyword palettes, so coffee reads warm and midnight reads
+    # dark before the title is even legible at thumbnail size.
+    keyword_palette = {
+        "coffee": ("#241207", "#7c3f16", "#d97706", "#fde68a"),
+        "moon": ("#0b1026", "#312e81", "#818cf8", "#fde68a"),
+        "waves": ("#04222e", "#0e7490", "#22d3ee", "#a5f3fc"),
+        "heart": ("#2b0a18", "#9d174d", "#f43f5e", "#fbcfe8"),
+        "sun": ("#2e1503", "#c2410c", "#f97316", "#fde047"),
+    }
+    if kind in keyword_palette:
+        bg, mid, accent, accent2 = keyword_palette[kind]
+
+    font = "Adwaita Sans, DejaVu Sans, Arial, sans-serif"
+    hero = ""
+    match = re.match(r"^([2345]G)\b", clean, re.IGNORECASE)
+    if match:
+        hero = match.group(1).upper()
+
+    n = len(clean)
+    if n <= 14:
+        size, max_chars = 64, 13
+    elif n <= 26:
+        size, max_chars = 54, 16
+    elif n <= 40:
+        size, max_chars = 45, 19
+    elif n <= 58:
+        size, max_chars = 38, 23
+    else:
+        size, max_chars = 32, 27
+    lines = _ai_wrap(clean, max_chars)
+    while len(lines) > 3 and size > 26:
+        size -= 4
+        max_chars += 3
+        lines = _ai_wrap(clean, max_chars)
+    lines = lines[:3]
+    line_h = int(size * 1.12)
+    title_y = 600 - 78 - (len(lines) - 1) * line_h
+
+    deco = []
+    for i in range(5):
+        x = (seed * (i + 11)) % 620 - 10
+        y = (seed * (i + 23)) % 430
+        r = 35 + (seed * (i + 5)) % 95
+        deco.append(
+            f'<circle cx="{x}" cy="{y}" r="{r}" fill="{accent}" '
+            f'opacity="0.10"/>')
+    deco.append(
+        '<polygon points="380,0 600,0 600,300 520,0" fill="#fff" '
+        'opacity="0.05"/>')
+
+    text = []
+    if hero:
+        text.append(
+            f'<text x="300" y="255" text-anchor="middle" '
+            f'font-family="{font}" font-size="185" '
+            f'font-weight="800" fill="#ffffff" '
+            f'opacity="0.96">{hero}</text>')
+        motif = ""
+    else:
+        motif = _ai_motif_svg(kind, accent, accent2, seed)
+    for i, line in enumerate(lines):
+        # Shrink a single over-wide line (one very long word)
+        # instead of letting it run off the cover.
+        line_size = min(size, int(516 / (0.58 * max(len(line), 1))))
+        text.append(
+            f'<text x="42" y="{title_y + i * line_h}" '
+            f'font-family="{font}" font-size="{line_size}" '
+            f'font-weight="800" fill="#ffffff">'
+            f'{html.escape(line)}</text>')
+    text.append(
+        f'<text x="42" y="562" font-family="{font}" font-size="21" '
+        f'font-weight="600" fill="#ffffff" opacity="0.78">'
+        f'{html.escape(artist)}</text>')
+    badge = ""
+    if version:
+        label = "#" + version if version.isdigit() else version
+        width = 34 + len(label) * 13
+        badge = (
+            f'<rect x="{600-42-width}" y="36" width="{width}" '
+            f'height="38" rx="19" fill="#000" opacity="0.38"/>'
+            f'<text x="{600-42-width/2}" y="62" '
+            f'text-anchor="middle" font-family="{font}" '
+            f'font-size="20" font-weight="700" fill="#fff">'
+            f'{html.escape(label)}</text>')
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="600" '
+        'height="600" viewBox="0 0 600 600">\n'
+        '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
+        f'<stop offset="0" stop-color="{bg}"/>'
+        f'<stop offset="0.58" stop-color="{mid}"/>'
+        f'<stop offset="1" stop-color="{accent}"/>'
+        '</linearGradient></defs>\n'
+        '<rect width="600" height="600" fill="url(#g)"/>\n'
+        + "\n".join(deco) + "\n" + motif + "\n"
+        '<rect x="0" y="392" width="600" height="208" fill="#000" '
+        'opacity="0.24"/>\n'
+        + badge + "\n" + "\n".join(text) + "\n</svg>")
+
+
+def ai_cover_png(track):
+    """Cached PNG rendering of the generated cover, for Media
+    Session lock-screen artwork (SVG is not reliably accepted
+    there). Rendered once per cover design with ImageMagick --
+    keyed by the SVG's own hash, so a retitled song re-renders --
+    and served from .art-cache/ after that. Returns b"" if the
+    render is unavailable; the caller falls back to the SVG."""
+    svg = ai_cover_svg(track).encode()
+    key = hashlib.sha256(svg).hexdigest()[:20]
+    path = os.path.join(ART_CACHE_DIR, f"ai-cover-{key}.png")
+    try:
+        with open(path, "rb") as fh:
+            return fh.read()
+    except OSError:
+        pass
+    with _AI_PNG_LOCK:
+        try:
+            with open(path, "rb") as fh:
+                return fh.read()
+        except OSError:
+            pass
+        try:
+            os.makedirs(ART_CACHE_DIR, exist_ok=True)
+            proc = subprocess.run(
+                ["magick", "svg:-", "-resize", "600x600", "png:-"],
+                input=svg, capture_output=True, timeout=30)
+            data = proc.stdout
+            if proc.returncode != 0 or data[:4] != b"\x89PNG":
+                return b""
+            tmp = path + ".tmp"
+            with open(tmp, "wb") as fh:
+                fh.write(data)
+            os.replace(tmp, path)
+            return data
+        except Exception:
+            return b""
+
+
 # Negative-cache version: bump when the artwork matcher improves
 # so old misses are retried once instead of waiting out 30 days.
 ART_MISS_VERSION = "3"
@@ -789,6 +1279,8 @@ def enrich_art():
     ENRICH_STATE["borrowed"] = apply_borrowed_art(tracks)
     queue = {}   # cache path -> [tracks sharing it]
     for track in tracks:
+        if uses_generated_ai_cover(track):
+            continue
         if track.get("art") and not track.get("stamped_art"):
             continue
         path = enriched_art_path(track)
@@ -878,12 +1370,15 @@ def indexer():
                 track["artist"] = ""
             track["generic_artist"] = bool(meta.get("generic_artist"))
             track["embedded_art"] = bool(meta.get("art"))
+            track["art_hash"] = meta.get("art_hash", "")
             track["stamped_art"] = bool(meta.get("stamped_art"))
             if meta.get("tag_genre"):
                 track["tag_genre"] = meta["tag_genre"]
             if stamped_art_suppressed(track):
                 track["art"] = False
             if has_enriched_art(track):
+                track["art"] = True
+            if uses_generated_ai_cover(track):
                 track["art"] = True
             track["indexed"] = True
         done += 1
@@ -904,6 +1399,11 @@ def public_track(t):
         out["album_artist"] = ""
     if is_generic_album(out.get("album") or ""):
         out["album"] = ""
+    # Generated AI covers live at the same /api/art/<id> URL the
+    # shared embedded cover used to; art_v busts the browser's
+    # day-long art cache so the new cover shows immediately.
+    out["art_v"] = (AI_COVER_VERSION
+                    if uses_generated_ai_cover(t) else "")
     return out
 
 
@@ -1175,6 +1675,15 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
+    def send_bytes(self, data, content_type, cache="no-cache"):
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", cache)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
     def send_file(self, path, content_type, cache="no-cache"):
         try:
             size = os.path.getsize(path)
@@ -1265,7 +1774,7 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/api/stream/"):
                 return self.stream(path.rsplit("/", 1)[-1])
             if path.startswith("/api/art/"):
-                return self.art(path.rsplit("/", 1)[-1])
+                return self.art(path.rsplit("/", 1)[-1], params)
             return self.send_json({"error": "not found"}, 404)
         except (BrokenPipeError, ConnectionResetError):
             pass
@@ -1352,10 +1861,25 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 proc.kill()
 
-    def art(self, tid):
+    def art(self, tid, params=None):
         track = TRACKS.get(tid)
         if not track:
             return self.send_json({"error": "unknown track"}, 404)
+        if uses_generated_ai_cover(track):
+            # Andrew's AI songs get a unique drawn cover per song
+            # (see ai_cover_svg). SVG for the list/player; ?png=1
+            # is the cached PNG rendering Media Session lock-screen
+            # artwork needs. The shared embedded cover underneath
+            # is never served for these tracks.
+            if params and params.get("png"):
+                data = ai_cover_png(track)
+                if data:
+                    return self.send_bytes(
+                        data, "image/png",
+                        cache="private, max-age=86400")
+            return self.send_bytes(
+                ai_cover_svg(track).encode(), "image/svg+xml",
+                cache="private, max-age=86400")
         enriched = enriched_art_path(track)
         if enriched and os.path.isfile(enriched):
             return self.send_file(enriched, "image/jpeg",

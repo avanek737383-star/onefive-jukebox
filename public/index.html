@@ -372,12 +372,22 @@ $('folderSelect').onchange=e=>{
   folder = v.startsWith('folder:') ? v.slice(7) : '';
   resetList();
 };
+function artUrl(t, png){
+  // art_v busts the day-long art cache when a track's cover is
+  // drawn by the jukebox itself (Andrew's AI songs, each with a
+  // unique generated cover). png=1 asks for the PNG rendering
+  // Media Session lock-screen artwork needs; list/player use SVG.
+  const q=[];
+  if (t.art_v) q.push('v='+t.art_v);
+  if (png) q.push('png=1');
+  return 'api/art/'+t.id+(q.length?'?'+q.join('&'):'');
+}
 function rowEl(t, ctx){
   const row=document.createElement('div'); row.className='row'+(current&&current.id===t.id?' playing':'');
   row.dataset.id=t.id;
   const thumb=document.createElement('div'); thumb.className='thumb';
   if (t.art){ const img=document.createElement('img'); img.loading='lazy';
-    img.src='api/art/'+t.id; img.alt=''; thumb.appendChild(img); }
+    img.src=artUrl(t); img.alt=''; thumb.appendChild(img); }
   else thumb.textContent='🎵';
   const meta=document.createElement('div'); meta.className='meta';
   meta.innerHTML='<div class="title"></div><div class="artist"></div>';
@@ -737,7 +747,7 @@ function playTrack(t, keepErrorStreak){
   $('seek').value=0;
   $('nowArtist').textContent=[t.artist||'Unknown artist',t.album||t.folder].filter(Boolean).join(' · ');
   updateQueueInfo();
-  $('nowArt').src=t.art?('api/art/'+t.id):'';
+  $('nowArt').src=t.art?artUrl(t):'';
   $('nowArt').style.visibility=t.art?'visible':'hidden';
   document.querySelectorAll('.row').forEach(r=>
     r.classList.toggle('playing', r.dataset.id===t.id));
@@ -748,7 +758,8 @@ function playTrack(t, keepErrorStreak){
     navigator.mediaSession.metadata=new MediaMetadata({
       title:t.title||t.filename, artist:t.artist||'ONEFIVE Jukebox',
       album:t.album||t.folder,
-      artwork:t.art?[{src:new URL('api/art/'+t.id, location.href).href}]:[]});
+      artwork:t.art?[{src:new URL(artUrl(t, true), location.href).href,
+        sizes:'600x600', type:t.art_v?'image/png':'image/jpeg'}]:[]});
   }
   // Start fetching the NEXT song's bytes right now, while we are most
   // likely still foreground — not seconds later on a timer iOS can

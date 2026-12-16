@@ -356,3 +356,21 @@ Andrew's personal library, for Andrew's devices only.
   search and returns to All Songs (now spelled with a capital
   S in the dropdown, queue line, tooltip, and aria label),
   current song and queue untouched.
+- Unique AI covers (v1.2.33): Andrew's AI songs all wore the same
+  generic cover -- audited Dec 16, 2026, 413 of 419 tracks on
+  Non Study Music - AI embed one identical image, all 532 Study
+  Music Suno Sessions tracks embed one other, and 283 more Suno
+  tracks on the Study shelf had no cover at all. Each of those
+  1,228 songs now gets a uniquely generated cover drawn from its
+  title (Andrew's example: "5G" big inside the art for
+  5G Everywhere): a keyword motif where the title suggests one
+  (coffee cup, moon, waves, signal arcs, book...), otherwise a
+  seeded equalizer, with the title in big type, a take badge for
+  (v4)/(1) markers, and a palette seeded per track so alternate
+  takes differ. Presentation-side SVG, files never rewritten;
+  the six AI tracks with genuine one-off embedded covers keep
+  them (generation only replaces the two known shared covers,
+  hash-matched, or missing art). A cached PNG rendering serves
+  Media Session lock-screen artwork, which does not reliably
+  accept SVG, and an art_v cache-buster makes the new covers
+  show immediately instead of after the day-long art cache.
