@@ -333,8 +333,10 @@ DISPLAY_OVERRIDES = {
     # WebM->Opus losslessly. Smash Ultimate landed complete
     # the same day (26h40m, all 381 tracks merged by AGY
     # after the bot-gated 35 were retried) and was shelved
-    # in VGM - Full; Tears of the Kingdom's incomplete merge
-    # was deleted pending a complete re-download.
+    # in VGM - Full. Tears of the Kingdom landed complete
+    # the same day too (215/215 tracks, 11h02m, merged by
+    # AGY after its 5 blocked tracks were retried) under
+    # the same filename its override already keyed on.
     ("VGM - Full",
      "The Legend of Zelda - Breath of the Wild Soundtrack.opus"):
         {"title": "The Legend of Zelda: Breath of the Wild OST",
@@ -2186,7 +2188,10 @@ def build_transcode(track, dest):
              "-vn", "-codec:a", "libmp3lame", "-b:a", "192k",
              "-f", "mp3", tmp],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            timeout=1800)
+            # Giant OSTs (Smash 26h40m, TOTK 11h02m) transcode
+            # slower than realtime on the NUC; a flat 30-minute
+            # cap killed their cache builds before they landed.
+            timeout=max(1800, int((track.get("duration") or 0) * 2), int((track.get("size") or 0) / 100000)))
         if proc.returncode == 0 and os.path.isfile(tmp) \
                 and os.path.getsize(tmp) > 0:
             os.replace(tmp, dest)
@@ -2228,8 +2233,9 @@ def ensure_transcode_async(track):
 def warm_transcodes():
     """Pre-transcode every Opus/Ogg/WMA track sequentially at
     startup (~22 tracks) so Andrew never hits the live pipe."""
-    todo = [tr for tr in list(TRACKS.values())
-            if tr["ext"] in TRANSCODE_EXTS]
+    todo = sorted((tr for tr in list(TRACKS.values())
+                   if tr["ext"] in TRANSCODE_EXTS),
+                  key=lambda tr: tr.get("size") or 0)
     done = 0
     for tr in todo:
         try:

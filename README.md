@@ -682,3 +682,16 @@ Andrew's personal library, for Andrew's devices only.
   art. The incomplete Tears of the Kingdom merge was
   deleted the same afternoon pending a complete
   re-download; Breath of the Wild is already complete.
+
+- Tears of the Kingdom OST shelved complete (v1.2.71): AGY
+  re-downloaded the playlist and merged all 215 tracks
+  (11h02m, 665 MiB Opus), copying the single file into
+  VGM - Full over SMB (Dec 16, 2026) under the filename
+  its display override and Andrew-supplied box art already
+  keyed on, so it shelved with correct title and cover and
+  no code change. All six giant OSTs are now complete.
+  The transcode cache builder's flat 30-minute timeout --
+  which killed the 26h40m Smash build before it could
+  land -- now scales with track duration, and cache
+  warming runs smallest-first so one giant OST cannot
+  block the rest.
