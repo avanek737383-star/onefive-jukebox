@@ -660,3 +660,13 @@ Andrew's personal library, for Andrew's devices only.
   Go Vacation OST in over SMB left a macOS "._" sidecar that
   scanned as a phantom track with no duration. The scanner
   now skips dotfiles and dot-directories outright.
+
+- Breath of the Wild OST completed (v1.2.69): Andrew supplied
+  a single complete 6h23m file (Dec 16, 2026), replacing the
+  123/134-track AGY merge that had been pulled from the shelf
+  for its 11 Nintendo-blocked tracks. The WebM container was
+  remuxed losslessly to Opus under the same filename, so the
+  display override and Andrew-supplied box art apply as
+  before; the incomplete copy and the Mac originals were
+  deleted after SHA-256 verification. Tears of the Kingdom
+  remains pulled pending its 5 blocked tracks.

@@ -328,9 +328,11 @@ DISPLAY_OVERRIDES = {
     # no tags, so display them like their VGM - Full siblings
     # instead of raw filenames with no artist. Their covers are
     # Andrew-supplied box art in CURATED_ART_PATTERNS below.
-    # Breath of the Wild / Tears of the Kingdom are missing
-    # their Nintendo-blocked tracks (11 / 5); Smash Ultimate
-    # stayed unmerged in Downloads pending its bot-gated 35.
+    # Breath of the Wild was re-shelved complete (6h23m) on
+    # Dec 16, 2026 from a single file Andrew supplied, remuxed
+    # WebM->Opus losslessly; Tears of the Kingdom is still
+    # pulled pending its 5 Nintendo-blocked tracks, and Smash
+    # Ultimate stayed unmerged pending its bot-gated 35.
     ("VGM - Full",
      "The Legend of Zelda - Breath of the Wild Soundtrack.opus"):
         {"title": "The Legend of Zelda: Breath of the Wild OST",
