@@ -33,6 +33,16 @@ HOST = os.environ.get("JUKEBOX_HOST", "127.0.0.1")
 PORT = int(os.environ.get("JUKEBOX_PORT", "8116"))
 CACHE_PATH = os.path.join(APP_DIR, ".index-cache.json")
 ART_CACHE_DIR = os.path.join(APP_DIR, ".art-cache")
+# Transcoded MP3s (Opus/Ogg/WMA) cached as real files (v1.2.22):
+# a live ffmpeg pipe has no Content-Length, so iOS sees an endless
+# stream -- player duration "-:--", no seeking, and stall recovery
+# cannot resume mid-song so it restarts from 0 (Andrew, Dec 16,
+# 2026, Hyrule Circuit screen-off). A cached file serves with
+# Range like everything else. Only ~22 tracks need this.
+TRANSCODE_CACHE_DIR = os.environ.get(
+    "JUKEBOX_TRANSCODE_CACHE", os.path.join(APP_DIR, ".transcode-cache"))
+_TRANSCODE_BUILDING = set()
+_TRANSCODE_LOCK = threading.Lock()
 AUDIO_EXTS = {".mp3", ".m4a", ".flac", ".wav", ".ogg", ".opus", ".wma", ".aac"}
 # Formats iOS Safari cannot play natively: transcode to MP3 on the fly.
 TRANSCODE_EXTS = {".wma", ".opus", ".ogg"}
@@ -938,6 +948,95 @@ def embedded_art(track):
     return None, "image/jpeg"
 
 
+
+def transcode_cache_path(track):
+    """Cache file for a track's MP3 transcode, keyed by source
+    identity (id + size + mtime) so a replaced source re-transcodes."""
+    st = os.stat(track["path"])
+    key = hashlib.sha256(
+        f"{track['id']}|{st.st_size}|{st.st_mtime_ns}".encode()
+    ).hexdigest()[:24]
+    return os.path.join(TRANSCODE_CACHE_DIR, key + ".mp3")
+
+
+def build_transcode(track, dest):
+    """Transcode to a temp file then atomically rename into cache.
+    Returns True on success. Never touches the source file."""
+    os.makedirs(TRANSCODE_CACHE_DIR, exist_ok=True)
+    tmp = f"{dest}.tmp-{os.getpid()}-{threading.get_ident()}"
+    try:
+        proc = subprocess.run(
+            ["ffmpeg", "-v", "error", "-y", "-i", track["path"],
+             "-vn", "-codec:a", "libmp3lame", "-b:a", "192k",
+             "-f", "mp3", tmp],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            timeout=1800)
+        if proc.returncode == 0 and os.path.isfile(tmp) \
+                and os.path.getsize(tmp) > 0:
+            os.replace(tmp, dest)
+            return True
+    except Exception:
+        pass
+    try:
+        os.unlink(tmp)
+    except OSError:
+        pass
+    return False
+
+
+def ensure_transcode_async(track):
+    """Kick a background cache build if missing; return cached path
+    or None. First play of a brand-new Opus/Ogg/WMA track still
+    pipes live (no 14s silence waiting on ffmpeg); every play
+    after the build lands is a seekable file with a duration."""
+    try:
+        dest = transcode_cache_path(track)
+    except OSError:
+        return None
+    if os.path.isfile(dest):
+        return dest
+    with _TRANSCODE_LOCK:
+        if dest in _TRANSCODE_BUILDING:
+            return None
+        _TRANSCODE_BUILDING.add(dest)
+    def build():
+        try:
+            build_transcode(track, dest)
+        finally:
+            with _TRANSCODE_LOCK:
+                _TRANSCODE_BUILDING.discard(dest)
+    threading.Thread(target=build, daemon=True).start()
+    return None
+
+
+def warm_transcodes():
+    """Pre-transcode every Opus/Ogg/WMA track sequentially at
+    startup (~22 tracks) so Andrew never hits the live pipe."""
+    todo = [tr for tr in list(TRACKS.values())
+            if tr["ext"] in TRANSCODE_EXTS]
+    done = 0
+    for tr in todo:
+        try:
+            dest = transcode_cache_path(tr)
+        except OSError:
+            continue
+        if os.path.isfile(dest):
+            done += 1
+            continue
+        with _TRANSCODE_LOCK:
+            if dest in _TRANSCODE_BUILDING:
+                continue
+            _TRANSCODE_BUILDING.add(dest)
+        try:
+            if build_transcode(tr, dest):
+                done += 1
+        finally:
+            with _TRANSCODE_LOCK:
+                _TRANSCODE_BUILDING.discard(dest)
+    if todo:
+        print(f"transcode cache: {done}/{len(todo)} ready", flush=True)
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "ONEFIVEJukebox/1.2.1"
     protocol_version = "HTTP/1.1"
@@ -1056,9 +1155,16 @@ class Handler(BaseHTTPRequestHandler):
         if not track or not os.path.isfile(track["path"]):
             return self.send_json({"error": "unknown track"}, 404)
         if track["ext"] in TRANSCODE_EXTS:
+            cached = ensure_transcode_async(track)
+            if cached:
+                return self.serve_range(cached, "audio/mpeg")
             return self.transcode(track)
-        size = os.path.getsize(track["path"])
-        ctype = CONTENT_TYPES.get(track["ext"], "application/octet-stream")
+        return self.serve_range(
+            track["path"],
+            CONTENT_TYPES.get(track["ext"], "application/octet-stream"))
+
+    def serve_range(self, path, ctype):
+        size = os.path.getsize(path)
         range_header = self.headers.get("Range", "")
         start, end = 0, size - 1
         status = 200
@@ -1088,7 +1194,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command == "HEAD":
             return
-        with open(track["path"], "rb") as fh:
+        with open(path, "rb") as fh:
             fh.seek(start)
             remaining = length
             while remaining > 0:
@@ -1099,7 +1205,9 @@ class Handler(BaseHTTPRequestHandler):
                 remaining -= len(chunk)
 
     def transcode(self, track):
-        """WMA/Opus/Ogg -> MP3 pipe for iOS Safari. No seeking, honestly."""
+        """WMA/Opus/Ogg -> live MP3 pipe, only until the cached
+        transcode lands (see ensure_transcode_async). No duration
+        or seeking on a pipe -- that is the bug the cache fixes."""
         self.send_response(200)
         self.send_header("Content-Type", "audio/mpeg")
         self.send_header("Cache-Control", "no-store")
@@ -1162,6 +1270,7 @@ def main():
     print(f"ONEFIVE Jukebox: {len(TRACKS)} tracks, {len(FOLDERS)} folders, "
           f"root={ROOT}, http://{HOST}:{PORT}", flush=True)
     threading.Thread(target=indexer, daemon=True).start()
+    threading.Thread(target=warm_transcodes, daemon=True).start()
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
 
 

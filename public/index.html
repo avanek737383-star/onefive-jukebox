@@ -417,11 +417,21 @@ function queueWraps(){
 function setPlaybackState(state){
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = state;
 }
+// The library knows every track's duration even when the element
+// does not: a transcoded Opus/Ogg/WMA track used to arrive as a
+// live pipe with duration Infinity, so the player showed "-:--"
+// while the list right above it said 3:01 (Andrew, Dec 16, 2026).
+// Prefer the element's duration, fall back to the known one.
+function knownDuration(){
+  if (isFinite(audio.duration) && audio.duration) return audio.duration;
+  return (current && current.duration) || 0;
+}
 function updatePositionState(){
   if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return;
-  if (!isFinite(audio.duration) || !audio.duration) return;
+  const dur = knownDuration();
+  if (!dur) return;
   try { navigator.mediaSession.setPositionState({
-    duration: audio.duration, position: Math.min(audio.currentTime, audio.duration),
+    duration: dur, position: Math.min(audio.currentTime, dur),
     playbackRate: audio.playbackRate || 1 }); } catch(e){}
 }
 function rememberTrack(t){ if (t && t.id) trackCache.set(t.id, t); }
@@ -534,6 +544,8 @@ function playTrack(t, keepErrorStreak){
   audio.src = blobCache.get(t.id) || ('api/stream/'+t.id);
   tryPlay();
   $('nowTitle').textContent=t.title||t.filename;
+  $('cur').textContent='0:00'; $('dur').textContent=fmt(t.duration);
+  $('seek').value=0;
   $('nowArtist').textContent=[t.artist||'Unknown artist',t.album||t.folder].filter(Boolean).join(' · ');
   updateQueueInfo();
   $('nowArt').src=t.art?('api/art/'+t.id):'';
@@ -611,7 +623,16 @@ audio.addEventListener('pause',()=>{ $('playBtn').textContent='▶';
   if (!wantPlaying) pendingPlay=false;
   setPlaybackState('paused'); updatePositionState(); });
 audio.addEventListener('loadedmetadata',updatePositionState);
-audio.addEventListener('ended',()=>next(true));
+audio.addEventListener('ended',()=>{
+  // A dropped pipe/network can fire 'ended' mid-song; advancing
+  // (or wrapping the search queue) then sounds like the song
+  // restarted/stopped early screen-off. If the clock is well
+  // short of the known duration, recover at this spot instead.
+  const dur = current && current.duration;
+  if (wantPlaying && dur && audio.currentTime < dur - 5
+      && stallRetries < 3){ recoverStall(); return; }
+  next(true);
+});
 function recoverStall(){
   if (!current || recovering || !wantPlaying) return;
   if (++stallRetries > 3){ wantPlaying=false; setPlaybackState('paused');
@@ -655,8 +676,14 @@ setInterval(()=>{
     if (++playRetries <= 6) tryPlay(true); else pendingPlay = false;
     return; }
   if (audio.paused || audio.ended) return;
-  if (isFinite(audio.duration) && audio.duration &&
-      audio.currentTime >= audio.duration - 1) return;
+  // iOS throttles timers/timeupdate screen-off, so lastProgressAt
+  // can look ancient while the song plays fine; recovering then
+  // reloads the src mid-song (and a transcoded pipe restarted
+  // from 0). If the clock actually advanced, it is not a stall.
+  if (Math.abs(audio.currentTime - lastTime) > 0.25){
+    lastTime = audio.currentTime; lastProgressAt = Date.now(); return; }
+  const dur = knownDuration();
+  if (dur && audio.currentTime >= dur - 1) return;
   if (Date.now() - lastProgressAt > 10000) recoverStall();
 }, 3000);
 // If iOS paused us behind our back (interruption, background reclaim)
@@ -679,11 +706,15 @@ audio.addEventListener('timeupdate',()=>{
     lastTime=audio.currentTime; lastProgressAt=Date.now(); }
   updatePositionState();
   $('cur').textContent=fmt(audio.currentTime);
-  $('dur').textContent=fmt(audio.duration);
-  if (audio.duration) $('seek').value=Math.round(1000*audio.currentTime/audio.duration);
+  const dur = knownDuration();
+  $('dur').textContent=fmt(dur || null);
+  if (dur) $('seek').value=Math.round(1000*audio.currentTime/dur);
 });
 $('seek').addEventListener('input',e=>{
-  if (audio.duration) audio.currentTime=audio.duration*e.target.value/1000; });
+  // Only seek when the element has a real (finite) duration: on a
+  // live pipe currentTime= would restart the stream from 0.
+  if (isFinite(audio.duration) && audio.duration)
+    audio.currentTime=audio.duration*e.target.value/1000; });
 // Watch / lock-screen / Dynamic Island controls (v1.2.20): Andrew's
 // Watch showed only play/pause flanked by -10s/+10s, no previous/
 // next (Dec 15, 2026). Two iOS traps caused that: (1) when both the

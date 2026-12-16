@@ -574,6 +574,35 @@ class JukeboxTest(unittest.TestCase):
                                 {"Range": "bytes=99999-"})
         self.assertEqual(status, 416)
 
+    def test_cached_transcode_serves_range_with_length(self):
+        # v1.2.22 (Andrew, Dec 16, 2026): Opus/Ogg/WMA used to pipe
+        # live from ffmpeg -- no Content-Length, iOS duration
+        # "-:--", and stall recovery restarted the song from 0.
+        # A cached transcode must serve as a seekable MP3 file.
+        src = os.path.join(self.tmp, "Clip.opus")
+        with open(src, "wb") as fh:
+            fh.write(b"opus-bytes")
+        track = {"id": "testopus00000001", "path": src, "ext": ".opus"}
+        old_dir = server.TRANSCODE_CACHE_DIR
+        server.TRANSCODE_CACHE_DIR = os.path.join(self.tmp, "tcache")
+        os.makedirs(server.TRANSCODE_CACHE_DIR, exist_ok=True)
+        dest = server.transcode_cache_path(track)
+        with open(dest, "wb") as fh:
+            fh.write(b"\xff\xfb" + b"\x01" * 9998)
+        server.TRACKS[track["id"]] = track
+        try:
+            status, headers, body = self.get(
+                f"/api/stream/{track['id']}", {"Range": "bytes=100-199"})
+            self.assertEqual(status, 206)
+            self.assertEqual(len(body), 100)
+            self.assertEqual(headers["Content-Range"],
+                             "bytes 100-199/10000")
+            self.assertEqual(headers["Content-Type"], "audio/mpeg")
+            self.assertEqual(headers["Accept-Ranges"], "bytes")
+        finally:
+            del server.TRACKS[track["id"]]
+            server.TRANSCODE_CACHE_DIR = old_dir
+
     def test_unknown_and_traversal_404(self):
         for path in ("/api/stream/nope", "/api/track/..%2f..%2fetc",
                      "/api/art/nope", "/nope"):
@@ -624,6 +653,13 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"audio.addEventListener('playing', bindMediaSession)",
                       body)
         self.assertIn(b"recoverStall", body)
+        # Duration/restart (v1.2.22): known-duration fallback for
+        # the player/lock screen, premature-'ended' recovery, and
+        # the watchdog must not false-fire when iOS throttles
+        # timers screen-off while the clock still advances.
+        self.assertIn(b"function knownDuration()", body)
+        self.assertIn(b"audio.currentTime < dur - 5", body)
+        self.assertIn(b"Math.abs(audio.currentTime - lastTime) > 0.25", body)
         self.assertIn(b"playbackState", body)
         self.assertIn(b"wantPlaying", body)
         # Compact header (v1.2.8): short title shares the launcher

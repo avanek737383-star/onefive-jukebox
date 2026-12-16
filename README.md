@@ -253,3 +253,14 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 Tailnet-only: NUC OpenRC service `onefive-jukebox`, local
 127.0.0.1:8116, Tailscale Serve :8475. Never Funnel-exposed — this is
 Andrew's personal library, for Andrew's devices only.
+
+- Transcode cache (v1.2.22): Opus/Ogg/WMA tracks (iOS cannot play
+  them natively) are transcoded once to cached MP3 files in
+  `.transcode-cache/`, warmed in the background at startup, and
+  served with HTTP Range like native files. The old live ffmpeg
+  pipe had no Content-Length, so iOS showed duration "-:--", could
+  not seek, and stall recovery restarted the song from 0 screen-off
+  (Hyrule Circuit, Dec 16, 2026). The player also falls back to the
+  library-known duration, treats a premature ended as a recoverable
+  stall, and the stall watchdog no longer false-fires when iOS
+  throttles timers while the clock still advances.
