@@ -481,3 +481,5 @@ Andrew's personal library, for Andrew's devices only.
   sleeve, which is the 1995 futuristic racer: a different
   Wipeout entirely. Presentation-side; the audio file is
   untouched.
+- VGM art fetch fix (v1.2.46): keep Wikimedia thumbnail size
+  as served; rewriting to 600px drew HTTP 400 for some covers.

@@ -1067,10 +1067,10 @@ def fetch_vgm_art(track):
         with urllib.request.urlopen(req, timeout=15) as resp:
             url = (json.load(resp).get("thumbnail") or {}).get(
                 "source", "")
-        # Strip tracking params; ask Wikimedia for a 600px thumb
-        # instead of the tiny default where the URL shape allows.
+        # Strip tracking params. Keep Wikimedia's own thumbnail
+        # size: rewriting to 600px gets a 400 for files whose
+        # allowed thumb sizes do not include it (Mario Kart 7).
         url = url.split("?")[0]
-        url = re.sub(r"/(\d+)px-", "/600px-", url)
     if not url:
         return b""
     req = urllib.request.Request(
