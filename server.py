@@ -294,7 +294,19 @@ def artist_matches(result_artist, artist):
     return bool(want & got) and "" not in (want & got)
 
 
+# Shelf renames must not orphan Favorites/recent (stored client-side
+# by track id) or the index cache (keyed by track id): ids are hashed
+# from the path, so a renamed top folder is mapped back to its old
+# name for id purposes only. "VGM Not Full & EDM" became
+# "VGM NF & EDM" on Dec 15, 2026 so the folder dropdown entry and
+# its song count fit on one line on Andrew's phone.
+LEGACY_FOLDER_NAMES = {"VGM NF & EDM": "VGM Not Full & EDM"}
+
+
 def track_id(rel):
+    parts = rel.split(os.sep, 1)
+    if len(parts) == 2 and parts[0] in LEGACY_FOLDER_NAMES:
+        rel = LEGACY_FOLDER_NAMES[parts[0]] + os.sep + parts[1]
     return hashlib.sha1(rel.encode("utf-8", "surrogateescape")).hexdigest()[:16]
 
 

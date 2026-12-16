@@ -219,6 +219,11 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   Titanic (More Music from the Motion Picture)"); negative-cache
   misses retry once under it. The rest show the honest placeholder
   until real art matches. Files untouched.
+- VGM shelf rename (v1.2.18): "VGM Not Full & EDM" became
+  "VGM NF & EDM" (Andrew, Dec 15, 2026) so the folder dropdown
+  entry and its song count fit on one line. Track ids hash the
+  old folder name for that shelf, so Favorites, recent, and the
+  index cache survive the rename.
 - No wake-lock or fullscreen controls of its own — the Service
   Launcher's master Awake toggle covers it, per fleet convention.
 

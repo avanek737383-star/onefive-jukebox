@@ -52,6 +52,17 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn("Workout Music", server.FOLDERS)
         self.assertIn("Loose files", server.FOLDERS)
 
+    def test_track_id_survives_vgm_shelf_rename(self):
+        # "VGM Not Full & EDM" -> "VGM NF & EDM" (Dec 15, 2026, so
+        # the dropdown entry + count fit one line) must keep the
+        # same track ids, or Favorites/recent/index cache orphan.
+        self.assertEqual(
+            server.track_id("VGM NF & EDM/Disk Projects/song.mp3"),
+            server.track_id("VGM Not Full & EDM/Disk Projects/song.mp3"))
+        self.assertNotEqual(
+            server.track_id("VGM NF & EDM/other.mp3"),
+            server.track_id("VGM Not Full & EDM/song.mp3"))
+
     def test_guess_title_artist(self):
         self.assertEqual(server.guess_title_artist("01 - A - B.mp3"), ("B", "A"))
         self.assertEqual(server.guess_title_artist("Plain.mp3"), ("Plain", ""))
