@@ -602,3 +602,11 @@ Andrew's personal library, for Andrew's devices only.
   automatically when the merged OST is shelved, whatever it
   is named. Breath of the Wild keeps its own cover.
   Presentation-side; audio files untouched.
+
+- Bowser's Fury cover art (v1.2.62): Andrew supplied the
+  box art himself (Dec 16, 2026, near-square; center-cropped
+  square into the curated covers/ map). Pattern-keyed so the
+  giant VGM - Full OST and the individual Bowser's Fury
+  singles in VGM NF & EDM all wear it, beating the fetched
+  VGM sleeve; Giga Bowser and Bowser's Castle keep their own
+  art. Presentation-side; audio files untouched.

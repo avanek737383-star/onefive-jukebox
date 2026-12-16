@@ -468,10 +468,19 @@ CURATED_ART_PATTERNS = [
     (re.compile(r"tears[\s_-]*of[\s_-]*the[\s_-]*kingdom|\btotk\b",
                 re.I),
      "tears-of-the-kingdom.jpg"),
+    # Bowser's Fury (Andrew supplied the box art Dec 16, 2026,
+    # near-square; center-cropped): pattern-keyed so the giant
+    # VGM - Full OST and the individual Bowser's Fury singles
+    # in VGM NF & EDM (Crisp Climb Castle, Mount Magmeow, Lake
+    # Lapcat, Riding Plessie) all wear it, winning over the
+    # fetched VGM sleeve. Giga Bowser, Bowser's Castle, and
+    # Bowser's Victory Theme do not match. Files untouched.
+    (re.compile(r"bowser(?:'s|_s|s)?[\s_-]*fury", re.I),
+     "bowsers-fury.jpg"),
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "18"
+CURATED_ART_VERSION = "19"
 
 
 def curated_art_path(track):

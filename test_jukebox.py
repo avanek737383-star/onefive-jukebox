@@ -1495,6 +1495,36 @@ class JukeboxTest(unittest.TestCase):
             self.assertFalse((server.curated_art_path(
                 {"filename": fname}) or "")
                 .endswith("tears-of-the-kingdom.jpg"), fname)
+        # Bowser's Fury (Andrew, Dec 16, 2026): his supplied
+        # box art is pattern-keyed so the giant OST and the
+        # individual singles all wear it; other Bowser tracks
+        # must not inherit it.
+        for fname in ("Bowser's Fury OST.mp3",
+                      "Bowser's Fury OST Crisp Climb Castle.mp3",
+                      "Lake Lapcat - Bowser_s Fury OST.mp3"):
+            bfpath = server.curated_art_path({"filename": fname})
+            self.assertTrue(bfpath and os.path.isfile(bfpath),
+                            fname)
+            self.assertTrue(
+                bfpath.endswith("bowsers-fury.jpg"), fname)
+        bf = {"id": "bf", "title": "Lake Lapcat", "artist": "",
+              "album": "Super Mario 3D World: Bowser's Fury "
+                       "Original Soundtrack",
+              "art": False, "filename": "Lake Lapcat.mp3"}
+        self.assertTrue(server.curated_art_path(bf).endswith(
+            "bowsers-fury.jpg"))
+        self.assertEqual(
+            server.public_track(bf)["art_v"],
+            "curated" + server.CURATED_ART_VERSION)
+        for fname in ("W31 - Smash Bros Melee - Giga Bowser "
+                      "Battle.mp3",
+                      "A20 - Bowser's Castle ver. M "
+                      "[Project M].mp3",
+                      "N12 - Bowser's Victory Theme "
+                      "[Project M].mp3"):
+            self.assertFalse((server.curated_art_path(
+                {"filename": fname}) or "")
+                .endswith("bowsers-fury.jpg"), fname)
         other = {"id": "w2", "title": "Hero", "artist": "Skillet",
                  "filename": "01 Hero.m4a", "art": False}
         self.assertIsNone(server.curated_art_path(other))
