@@ -77,6 +77,8 @@
      leaving "Load more (2 of 2)" on screen with nothing left to load. */
   #more[hidden] { display:none; }
   .empty { text-align:center; color:#b9aede; padding:36px 20px; }
+  .fuzzyNote { text-align:center; color:#b9aede; font-size:13px;
+    padding:10px 20px 2px; }
   #player { position:fixed; left:0; right:0; bottom:0; background:rgba(24,18,44,.97);
     border-top:1px solid #372d57; padding:10px 16px calc(10px + env(safe-area-inset-bottom));
     backdrop-filter: blur(12px); }
@@ -163,6 +165,7 @@
     <option value="fav:">♥ Favorites</option>
   </select>
 </div>
+<div class="fuzzyNote" id="fuzzyNote" hidden>No exact match — showing close matches.</div>
 <div id="list"></div>
 <button id="more" hidden>Load more</button>
 <div class="empty" id="empty" hidden>Nothing matches. Try a different search or folder.</div>
@@ -350,6 +353,7 @@ async function loadPage(gen, ctx){
   const off = offset;
   try {
     if (ctx.favOnly){
+      $('fuzzyNote').hidden = true;
       const tracks=await loadFavorites();
       if (gen !== listGen) return; // a newer list replaced this one
       total=tracks.length;
@@ -363,6 +367,7 @@ async function loadPage(gen, ctx){
       const data=await api('api/tracks?'+p);
       if (gen !== listGen) return;
       total=data.total;
+      $('fuzzyNote').hidden = !data.fuzzy || !total;
       data.tracks.forEach(t=>{ rememberTrack(t);
         $('list').appendChild(rowEl(t, ctx)); });
       offset = off + data.tracks.length;
@@ -375,6 +380,7 @@ async function loadPage(gen, ctx){
 function resetList(){
   listGen++; listCtx={q:query, folder, favOnly};
   offset=0; favTracks=null; pageLoading=false;
+  $('fuzzyNote').hidden = true;
   $('list').innerHTML=''; loadPage(listGen, listCtx);
 }
 $('more').onclick=()=>loadPage(listGen, listCtx);

@@ -253,6 +253,46 @@ def norm_search(text):
     return norm_text(text)
 
 
+def _squeeze_repeats(word):
+    return re.sub(r"(.)\1+", r"\1", word)
+
+
+def _edit_distance(a, b):
+    """Damerau (adjacent transposition counts as one) distance."""
+    rows = [list(range(len(b) + 1))]
+    for i, ca in enumerate(a, 1):
+        row = [i]
+        for j, cb in enumerate(b, 1):
+            cost = 0 if ca == cb else 1
+            row.append(min(rows[-1][j] + 1, row[j - 1] + 1,
+                           rows[-1][j - 1] + cost))
+            if (i > 1 and j > 1 and ca == b[j - 2]
+                    and a[i - 2] == cb):
+                row[j] = min(row[j], rows[-2][j - 2] + 1)
+        rows.append(row)
+    return rows[-1][-1]
+
+
+def _word_close(word, token):
+    """Is a typed word a plausible typo of a library word?
+
+    Andrew searched "torrero" (Dec 15, 2026) for Goose's "Torero"
+    and got "Nothing matches" -- one doubled letter hid the song.
+    A word counts as close when squeezing doubled letters makes
+    them equal ("torrero"/"torero", "helllo"/"hello") or the edit
+    distance is 1 (2 for words of 8+ letters). Short words never
+    fuzz: "cat" must not summon every "car"."""
+    if len(word) < 4:
+        return False
+    squeezed = _squeeze_repeats(word)
+    if len(squeezed) >= 3 and squeezed == _squeeze_repeats(token):
+        return True
+    limit = 1 if len(word) <= 7 else 2
+    if abs(len(word) - len(token)) > limit:
+        return False
+    return _edit_distance(word, token) <= limit
+
+
 def norm_album(text):
     norm = norm_text(text)
     norm = re.sub(r"\s+disc\s*\d+$", "", norm)
@@ -810,26 +850,43 @@ def public_track(t):
     return out
 
 
-def filtered(q, folder):
+def filtered(q, folder, return_fuzzy=False):
     words = norm_search(q).split()
-    out = []
     with LOCK:
         tracks = [TRACKS[i] for i in ORDER]
+    candidates = []
     for t in tracks:
         if folder and t["folder"] != folder:
             continue
+        hay = ""
         if words:
             hay = norm_search(" ".join([
                 t.get("title", ""), t.get("artist", ""),
                 t.get("album", ""), t.get("folder", ""),
                 t.get("filename", "")]))
-            if not all(word in hay for word in words):
-                continue
-        out.append(t)
+        candidates.append((t, hay))
+    out = [t for t, hay in candidates
+           if all(word in hay for word in words)]
+    fuzzy = False
+    if words and not out:
+        # No exact match: forgive typos (v1.2.21) instead of the
+        # dead-end "Nothing matches" Andrew hit with "torrero"
+        # for "Torero". Exact results are never broadened -- this
+        # pass runs only when exact search found nothing, and
+        # every typed word must still match exactly or be a close
+        # typo of a word on the track.
+        fuzzy = True
+        out = [t for t, hay in candidates
+               if all(word in hay or any(
+                   _word_close(word, token)
+                   for token in hay.split())
+                   for word in words)]
     # Every list view (All songs, each folder, search results and
     # the playback queue ids) is alphabetical by visible title,
     # on every page -- pagination slices this sorted list.
     out.sort(key=title_sort_key)
+    if return_fuzzy:
+        return out, fuzzy
     return out
 
 
@@ -941,16 +998,20 @@ class Handler(BaseHTTPRequestHandler):
                     offset = max(int(params.get("offset", ["0"])[0]), 0)
                 except ValueError:
                     limit, offset = 200, 0
-                matches = filtered(q, folder)
+                matches, fuzzy = filtered(q, folder,
+                                          return_fuzzy=True)
                 page = matches[offset:offset + limit]
                 return self.send_json({
                     "total": len(matches), "offset": offset,
+                    "fuzzy": fuzzy,
                     "tracks": [public_track(t) for t in page]})
             if path == "/api/ids":
                 q = params.get("q", [""])[0]
                 folder = params.get("folder", [""])[0]
-                matches = filtered(q, folder)
+                matches, fuzzy = filtered(q, folder,
+                                          return_fuzzy=True)
                 return self.send_json({"ids": [t["id"] for t in matches],
+                                       "fuzzy": fuzzy,
                                        "total": len(matches)})
             if path.startswith("/api/track/"):
                 track = TRACKS.get(path.rsplit("/", 1)[-1])

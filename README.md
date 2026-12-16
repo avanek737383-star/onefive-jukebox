@@ -239,6 +239,14 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   becomes Now Playing. The seek pair is now explicitly cleared
   (scrubber seekto stays) and Media Session binding re-runs on
   every 'playing' event, so the Watch gets previous/next.
+- Typo-tolerant search (v1.2.21): Andrew searched "torrero"
+  (Dec 15, 2026) and got "Nothing matches" -- Goose's song is
+  "Torero", one r, copied over from Apple Music that evening.
+  Exact search is unchanged; only when it finds nothing does a
+  second pass forgive typos (doubled letters squeezed, edit
+  distance 1, or 2 for long words, transpositions count once;
+  short words never fuzz), and the page labels the results
+  "No exact match -- showing close matches."
 - No wake-lock or fullscreen controls of its own — the Service
   Launcher's master Awake toggle covers it, per fleet convention.
 

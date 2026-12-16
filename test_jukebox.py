@@ -508,6 +508,54 @@ class JukeboxTest(unittest.TestCase):
         finally:
             server.TRACKS, server.ORDER = saved
 
+    def test_search_forgives_typos(self):
+        # Andrew, Dec 15, 2026: searched "torrero" and got
+        # "Nothing matches" -- the Goose song is "Torero" (one r).
+        # Exact search stays exact; only when it finds nothing
+        # does the typo pass run, and the UI says so.
+        tracks = [
+            {"title": "Torero", "artist": "Goose",
+             "album": "BIG MODERN!", "folder": "PVIII - S",
+             "rel": "PVIII - S/08 Torero.m4a",
+             "filename": "08 Torero.m4a"},
+            {"title": "Black Dog", "artist": "Led Zeppelin",
+             "album": "Led Zeppelin IV", "folder": "PVIII - S",
+             "rel": "PVIII - S/01 Black Dog.mp3",
+             "filename": "01 Black Dog.mp3"},
+            {"title": "Hello", "artist": "Adele",
+             "album": "25", "folder": "PVIII - S",
+             "rel": "PVIII - S/Hello.m4a",
+             "filename": "Hello.m4a"},
+        ]
+        saved = (server.TRACKS, server.ORDER)
+        try:
+            server.TRACKS = {str(i): dict(t, id=str(i))
+                             for i, t in enumerate(tracks)}
+            server.ORDER = list(server.TRACKS)
+            for q in ("torrero", "torero", "goose torrero",
+                      "toerro", "toreroo"):
+                titles = [t["title"]
+                          for t in server.filtered(q, "")]
+                self.assertEqual(titles, ["Torero"], q)
+            self.assertEqual(
+                [t["title"] for t in server.filtered("blak dog", "")],
+                ["Black Dog"])
+            self.assertEqual(
+                [t["title"] for t in server.filtered("helllo", "")],
+                ["Hello"])
+            # Exact hits are never broadened by the typo pass,
+            # nonsense still finds nothing, short words don't fuzz.
+            out, fuzzy = server.filtered("torero", "",
+                                         return_fuzzy=True)
+            self.assertFalse(fuzzy)
+            out, fuzzy = server.filtered("torrero", "",
+                                         return_fuzzy=True)
+            self.assertTrue(fuzzy)
+            self.assertEqual(server.filtered("zxqw", ""), [])
+            self.assertEqual(server.filtered("cat", ""), [])
+        finally:
+            server.TRACKS, server.ORDER = saved
+
     def test_range_stream(self):
         tid = next(iter(server.TRACKS))
         # pick the mp3 (10000 bytes)
@@ -645,6 +693,11 @@ class JukeboxTest(unittest.TestCase):
         self.assertNotIn("Search title, artist, folder".encode(), body)
         self.assertIn(b"clearTimeout(searchTimer); query=''; "
                       b"$('search').value='';", body)
+        # Typo-tolerant search (v1.2.21): close matches are
+        # labelled, not passed off as exact.
+        self.assertIn(b'id="fuzzyNote"', body)
+        self.assertIn(b"No exact match", body)
+        self.assertIn(b"$('fuzzyNote').hidden = !data.fuzzy", body)
 
     def test_favicon_and_manifest_icons(self):
         for path, ctype in (("/favicon.svg", "image/svg+xml"),
