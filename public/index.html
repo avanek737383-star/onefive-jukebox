@@ -28,7 +28,17 @@
   html.embedded h1 { display:flex; align-items:center; min-height:52px;
     max-width:calc(100% - 218px); text-align:left;
     font-size:clamp(20px, 6vw, 25px); }
-  .bar { display:flex; gap:8px; padding:6px 16px 4px; }
+  /* Sticky search row (v1.2.14): scrolling used to slide the
+     search box + folder dropdown up underneath the launcher's
+     floating Awake/X pills, hiding the dropdown behind them
+     (Andrew's screenshot, Dec 15, 2026). The row now sticks --
+     standalone at the safe-area top, embedded just BELOW the
+     Awake/X line (safe-area + 10px + 52px tall, so +66px) --
+     with a solid background so songs scroll under it cleanly. */
+  .bar { display:flex; gap:8px; padding:6px 16px 10px;
+    position:sticky; top:env(safe-area-inset-top, 0px); z-index:20;
+    background:#14101f; box-shadow:0 10px 18px rgba(20,16,31,.85); }
+  html.embedded .bar { top:calc(env(safe-area-inset-top, 0px) + 66px); }
   input[type=search] { flex:1; min-width:0; font-size:16px; padding:12px 14px;
     border-radius:14px; border:1px solid #372d57; background:#1e1833;
     color:#f2eefc; outline:none; }
@@ -147,7 +157,7 @@
 </header>
 
 <div class="bar">
-  <input type="search" id="search" placeholder="Search title, artist, folder…" autocomplete="off">
+  <input type="search" id="search" placeholder="Search title, artist, folder…" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
   <select id="folderSelect" aria-label="Folder">
     <option value="all:">All songs</option>
     <option value="fav:">♥ Favorites</option>

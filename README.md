@@ -171,6 +171,18 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   still stop at the end unless Repeat All, and shuffle still
   shuffles within whichever list is queued. The player shows the
   queue source and position ("Queue: Search ... · 3 of 14").
+- Search apostrophes + sticky search row (v1.2.14): Andrew
+  searched "You\u2019re" for MercyMe's "You're to Blame" and it
+  never appeared (Dec 15, 2026) -- iOS smart punctuation types a
+  curly apostrophe, the tag carries a straight one, and the
+  filename is "You_re To Blame". Search now folds curly/straight
+  apostrophes, missing apostrophes, and underscores between
+  letters into one key on both sides (you're = you\u2019re =
+  youre = you_re), and the search input opts out of autocorrect.
+  The same screenshot showed the search box and folder dropdown
+  scrolled up underneath the launcher's floating Awake/X pills;
+  the search row is now sticky, pinned just below that line when
+  embedded, with a solid background.
 - No wake-lock or fullscreen controls of its own — the Service
   Launcher's master Awake toggle covers it, per fleet convention.
 

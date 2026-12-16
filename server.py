@@ -187,6 +187,22 @@ def norm_text(text):
     return re.sub(r"\s+", " ", text)
 
 
+def norm_search(text):
+    """Search key that folds apostrophe styles together.
+
+    Andrew searched "You\u2019re" on his iPhone (Dec 15, 2026) and
+    MercyMe's "You're to Blame" never appeared: iOS smart
+    punctuation types a curly apostrophe, the tag carries a
+    straight one, and the filename is "You_re To Blame" -- three
+    spellings, zero matches. Removing apostrophes (curly or
+    straight) and underscores between letters makes you're /
+    you\u2019re / youre / you_re all the same key, on both the
+    query and the track side."""
+    text = re.sub(r"['\u2018\u2019\u02bc`\u00b4]", "", text or "")
+    text = re.sub(r"(?<=[A-Za-z0-9])_(?=[A-Za-z0-9])", "", text)
+    return norm_text(text)
+
+
 def norm_album(text):
     norm = norm_text(text)
     norm = re.sub(r"\s+disc\s*\d+$", "", norm)
@@ -701,17 +717,19 @@ def public_track(t):
 
 
 def filtered(q, folder):
-    q = (q or "").strip().lower()
+    words = norm_search(q).split()
     out = []
     with LOCK:
         tracks = [TRACKS[i] for i in ORDER]
     for t in tracks:
         if folder and t["folder"] != folder:
             continue
-        if q:
-            hay = " ".join([t["title"], t["artist"], t["album"],
-                            t["folder"], t["filename"]]).lower()
-            if not all(word in hay for word in q.split()):
+        if words:
+            hay = norm_search(" ".join([
+                t.get("title", ""), t.get("artist", ""),
+                t.get("album", ""), t.get("folder", ""),
+                t.get("filename", "")]))
+            if not all(word in hay for word in words):
                 continue
         out.append(t)
     # Every list view (All songs, each folder, search results and

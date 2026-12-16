@@ -357,6 +357,38 @@ class JukeboxTest(unittest.TestCase):
         status, _, body = self.get("/api/ids?q=test")
         self.assertEqual(json.loads(body)["total"], 1)
 
+    def test_search_folds_apostrophes(self):
+        # Andrew, Dec 15, 2026: searching "You\u2019re" (iOS curly
+        # apostrophe) hid MercyMe's "You're to Blame" (straight
+        # apostrophe in the tag, "You_re" in the filename). Every
+        # spelling must find it, and curly-tagged titles must be
+        # findable with a straight apostrophe too.
+        tracks = [
+            {"title": "You're to Blame", "artist": "MercyMe",
+             "album": "Coming Up to Breathe", "folder": "Dads Other CDs",
+             "rel": "Dads Other CDs/05 You_re To Blame.flac",
+             "filename": "05 You_re To Blame.flac"},
+            {"title": "Andy You\u2019re a Star", "artist": "The Killers",
+             "album": "Hot Fuss", "folder": "PVII - S",
+             "rel": "PVII - S/Andy.flac", "filename": "Andy.flac"},
+        ]
+        saved = (server.TRACKS, server.ORDER)
+        try:
+            server.TRACKS = {str(i): dict(t, id=str(i))
+                             for i, t in enumerate(tracks)}
+            server.ORDER = list(server.TRACKS)
+            for q in ("You\u2019re", "You're", "youre", "you_re",
+                      "You\u2019re to Blame", "youre to blame"):
+                titles = [t["title"] for t in server.filtered(q, "")]
+                self.assertIn("You're to Blame", titles, q)
+            titles = [t["title"] for t in server.filtered("you're", "")]
+            self.assertIn("Andy You\u2019re a Star", titles)
+            self.assertEqual(server.norm_search("You\u2019re"), "youre")
+            self.assertEqual(server.norm_search("You're"), "youre")
+            self.assertEqual(server.norm_search("You_re"), "youre")
+        finally:
+            server.TRACKS, server.ORDER = saved
+
     def test_range_stream(self):
         tid = next(iter(server.TRACKS))
         # pick the mp3 (10000 bytes)
@@ -467,6 +499,14 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"queueAutoplay=true", body)
         self.assertIn(b"updateQueueInfo()", body)
         self.assertIn(b"queue.unshift(t.id)", body)
+        # Sticky search row (v1.2.14): sticks below the launcher
+        # Awake/X line when embedded instead of sliding under the
+        # floating pills and hiding the folder dropdown; search
+        # input opts out of iOS autocorrect/smart punctuation.
+        self.assertIn(b"position:sticky", body)
+        self.assertIn(b"html.embedded .bar { top:calc("
+                      b"env(safe-area-inset-top, 0px) + 66px); }", body)
+        self.assertIn(b'autocorrect="off"', body)
 
     def test_favicon_and_manifest_icons(self):
         for path, ctype in (("/favicon.svg", "image/svg+xml"),
