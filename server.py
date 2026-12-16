@@ -296,6 +296,16 @@ DISPLAY_OVERRIDES = {
     ("VGM - Full", "Super mario Odyssey - OST 2.mp3"):
         {"title": "Super Mario Odyssey OST (OST 2)",
          "artist": "Nintendo", "album": ""},
+    # Wii Sports title theme (Andrew, Dec 16, 2026): the lone
+    # original-Wii-Sports track sat buried in the Brawl/Project M
+    # disk-project subfolder tagged to that album; he had it moved
+    # up into VGM NF & EDM proper (a single track, not a full OST)
+    # and supplied the Wii Sports box art for it -- and for the
+    # full OST AGY is merging, via CURATED_ART_PATTERNS below.
+    ("VGM NF & EDM", "R16 - Wii Sports - Title Theme.mp3"):
+        {"title": "Wii Sports - Title Theme",
+         "artist": "Nintendo", "album": "Wii Sports",
+         "album_artist": "Nintendo"},
 }
 
 
@@ -342,6 +352,11 @@ CURATED_ART_OVERRIDES = {
     # the fetched VGM sleeve. File untouched.
     "Nintendo Switch Sports OST.mp3":
         "nintendo-switch-sports.jpg",
+    # Andrew supplied the Wii Sports box art himself (Dec 16,
+    # 2026) -- a perfect square. It covers the title theme moved
+    # into VGM NF & EDM and wins over the Project M title-screen
+    # art that track wore in the Brawl disk-project folder.
+    "R16 - Wii Sports - Title Theme.mp3": "wii-sports.jpg",
 }
 # Pattern-keyed curated covers, for soundtracks Andrew supplied
 # art for before the audio landed (Go Vacation box art, Dec 16,
@@ -351,10 +366,16 @@ CURATED_ART_OVERRIDES = {
 # and to any individual Go Vacation tracks shelved later.
 CURATED_ART_PATTERNS = [
     (re.compile(r"go[\s_-]*vacation", re.I), "go-vacation.jpg"),
+    # Wii Sports (not Resort, not Switch Sports): Andrew supplied
+    # the box art Dec 16, 2026 while AGY merges the full OST, so
+    # it applies automatically when that file is shelved, whatever
+    # it is named. Resort keeps its own Wuhu Island cover above.
+    (re.compile(r"wii[\s_-]*sports(?![\s_-]*resort)", re.I),
+     "wii-sports.jpg"),
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "7"
+CURATED_ART_VERSION = "8"
 
 
 def curated_art_path(track):
@@ -558,6 +579,17 @@ LEGACY_FOLDER_NAMES = {
 LEGACY_TRACK_RELS = {
     os.path.join("PVIII - C", "04 Awake and Alive (1).m4a"):
         "04 Awake and Alive (1).m4a",
+    # Wii Sports title theme moved Dec 16, 2026 from the Brawl/
+    # Project M disk-project subfolder up into VGM NF & EDM
+    # proper at Andrew's word; hash the old path so favorites,
+    # recent, and the index cache survive the move.
+    os.path.join("VGM NF & EDM",
+                 "R16 - Wii Sports - Title Theme.mp3"):
+        os.path.join(
+            "VGM NF & EDM", "Disk Projects",
+            "super smash bros brawl plus super smash bros brawl "
+            "project m ost",
+            "R16 - Wii Sports - Title Theme.mp3"),
 }
 
 

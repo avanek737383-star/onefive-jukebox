@@ -1262,6 +1262,45 @@ class JukeboxTest(unittest.TestCase):
         self.assertEqual(odyssey2["title"],
                          "Super Mario Odyssey OST (OST 2)")
         self.assertEqual(odyssey2["artist"], "Nintendo")
+        # Wii Sports title theme (Andrew, Dec 16, 2026): moved
+        # from the Brawl/Project M disk-project subfolder up into
+        # VGM NF & EDM proper, wearing his supplied box art; the
+        # pattern stages the same cover for the full OST AGY is
+        # merging, without dressing Resort or Switch Sports in it.
+        ws = {"id": "ws", "title": "Wii Sports - Title Theme",
+              "artist": "Nintendo", "album": "Wii Sports",
+              "art": False,
+              "filename": "R16 - Wii Sports - Title Theme.mp3"}
+        wspath = server.curated_art_path(ws)
+        self.assertTrue(wspath and os.path.isfile(wspath))
+        self.assertTrue(wspath.endswith("wii-sports.jpg"))
+        self.assertEqual(server.public_track(ws)["art_v"],
+                         "curated" + server.CURATED_ART_VERSION)
+        override = server.DISPLAY_OVERRIDES[
+            ("VGM NF & EDM", "R16 - Wii Sports - Title Theme.mp3")]
+        self.assertEqual(override["album"], "Wii Sports")
+        for fname in ("Wii Sports OST.mp3",
+                      "Wii Sports VGM Soundtrack.opus"):
+            path = server.curated_art_path({"filename": fname})
+            self.assertTrue(path and path.endswith("wii-sports.jpg"),
+                            fname)
+        self.assertIsNone(server.curated_art_path(
+            {"filename": "Menu Theme.mp3",
+             "album": "Wii Sports Resort"}))
+        self.assertTrue(server.curated_art_path(
+            {"filename": "Nintendo Switch Sports OST.mp3",
+             "title": "Nintendo Switch Sports OST"}).endswith(
+                 "nintendo-switch-sports.jpg"))
+        # The move preserves the track id (favorites/recent).
+        old_rel = os.path.join(
+            "VGM NF & EDM", "Disk Projects",
+            "super smash bros brawl plus super smash bros brawl "
+            "project m ost",
+            "R16 - Wii Sports - Title Theme.mp3")
+        new_rel = os.path.join(
+            "VGM NF & EDM", "R16 - Wii Sports - Title Theme.mp3")
+        self.assertEqual(server.track_id(new_rel),
+                         server.track_id(old_rel))
         other = {"id": "w2", "title": "Hero", "artist": "Skillet",
                  "filename": "01 Hero.m4a", "art": False}
         self.assertIsNone(server.curated_art_path(other))

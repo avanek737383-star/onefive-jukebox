@@ -506,3 +506,15 @@ Andrew's personal library, for Andrew's devices only.
   album sampler -- now count as compilation art too, for
   118 compilation-sleeve tracks remaining after the Hero
   duplicate removal (Andrew, Dec 16, 2026).
+- Wii Sports title theme + cover (v1.2.50): the lone original
+  Wii Sports track ("R16 - Wii Sports - Title Theme") sat in
+  the Brawl/Project M disk-project subfolder wearing Project M
+  art and tagged to that album. At Andrew's word (Dec 16, 2026)
+  it moved up into VGM NF & EDM proper -- a single track, not a
+  full OST -- with its track id preserved via the legacy-path
+  map so favorites survive. Andrew supplied the Wii Sports box
+  art himself (a perfect square); it joins the curated covers/
+  map keyed by filename, a display override names the album
+  Wii Sports, and a pattern (Wii Sports, not Resort/Switch
+  Sports) stages the same cover for the full OST AGY is merging,
+  whatever that file ends up named. Audio file untouched.
