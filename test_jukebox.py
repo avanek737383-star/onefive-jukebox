@@ -525,6 +525,13 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"html.embedded .bar { top:calc("
                       b"env(safe-area-inset-top, 0px) + 66px); }", body)
         self.assertIn(b'autocorrect="off"', body)
+        # Search placeholder + clear (v1.2.16): placeholder is just
+        # "Search"; changing the folder dropdown clears the search
+        # field/query and cancels the pending debounce.
+        self.assertIn(b'placeholder="Search"', body)
+        self.assertNotIn("Search title, artist, folder".encode(), body)
+        self.assertIn(b"clearTimeout(searchTimer); query=''; "
+                      b"$('search').value='';", body)
 
     def test_favicon_and_manifest_icons(self):
         for path, ctype in (("/favicon.svg", "image/svg+xml"),

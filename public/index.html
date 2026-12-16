@@ -157,7 +157,7 @@
 </header>
 
 <div class="bar">
-  <input type="search" id="search" placeholder="Search title, artist, folder…" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+  <input type="search" id="search" placeholder="Search" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
   <select id="folderSelect" aria-label="Folder">
     <option value="all:">All songs</option>
     <option value="fav:">♥ Favorites</option>
@@ -291,6 +291,11 @@ async function loadFolders(){
 }
 $('folderSelect').onchange=e=>{
   const v=e.target.value;
+  // Changing shelf clears any search (Andrew, Dec 15, 2026): the
+  // dropdown means "show me this folder", not "filter it by the
+  // leftover query". Cancel a pending debounced search too, or it
+  // would fire after and stomp the folder/Favorites choice.
+  clearTimeout(searchTimer); query=''; $('search').value='';
   favOnly = v === 'fav:';
   folder = v.startsWith('folder:') ? v.slice(7) : '';
   resetList();

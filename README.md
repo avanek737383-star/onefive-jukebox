@@ -194,6 +194,12 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   overrides now name the album (Forest, tracks 1/10/11/12), which
   re-keys art lookup to artist+album; one fetched cover serves all
   four. Files untouched.
+- Search placeholder + clear on shelf change (v1.2.16): the
+  search box placeholder is just "Search" (Andrew, Dec 15, 2026),
+  and picking a folder/Favorites/All in the dropdown clears any
+  typed search instead of filtering the new shelf by the leftover
+  query; a pending debounced search is cancelled so it cannot
+  stomp the dropdown choice.
 - No wake-lock or fullscreen controls of its own — the Service
   Launcher's master Awake toggle covers it, per fleet convention.
 
