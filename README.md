@@ -494,6 +494,12 @@ Andrew's personal library, for Andrew's devices only.
   display title -- the second reads "Super Mario Odyssey OST
   (OST 2)" by Nintendo instead of a song called "OST 2" --
   and both map to the Odyssey game cover. Files untouched.
+- Switch Sports cover art (v1.2.49): Andrew supplied the
+  Nintendo Switch Sports box art himself (Dec 16, 2026,
+  already square); it joins the curated covers/ map keyed by
+  filename and wins over the fetched VGM sleeve for the
+  1h15m OST in VGM - Full. Presentation-side; the audio
+  file is untouched.
 - Compilation sampler catch (v1.2.47): three more sleeves the
   first pass missed -- "Now Best - That's What I Call
   Music!", a Concrete Approved sampler, and a Fall Out Boy

@@ -1234,6 +1234,18 @@ class JukeboxTest(unittest.TestCase):
         self.assertTrue(pub["art"])
         self.assertEqual(pub["art_v"],
                          "curated" + server.CURATED_ART_VERSION)
+        switch = {"id": "ss", "title": "Nintendo Switch "
+                  "Sports OST", "artist": "Nintendo",
+                  "art": False,
+                  "filename": "Nintendo Switch Sports OST.mp3"}
+        spath = server.curated_art_path(switch)
+        self.assertTrue(spath and os.path.isfile(spath))
+        self.assertTrue(spath.endswith(
+            "nintendo-switch-sports.jpg"))
+        pub = server.public_track(switch)
+        self.assertTrue(pub["art"])
+        self.assertEqual(pub["art_v"],
+                         "curated" + server.CURATED_ART_VERSION)
         # Newer Super Mario Bros. Wii is a different game and
         # must not inherit the NSMBW curated cover.
         newer = {"id": "nw2", "art": False,
