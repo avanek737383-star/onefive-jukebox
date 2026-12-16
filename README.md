@@ -413,6 +413,15 @@ Andrew's personal library, for Andrew's devices only.
   filename so it survives shelf moves and title fixes
   (the curated-override plumbing rode in with v1.2.37).
   The audio file is untouched.
+- Go Vacation cover art (v1.2.44): Andrew supplied the Go
+  Vacation box art himself (Dec 16, 2026) while AGY was
+  still merging the OST playlist into one file, so no
+  Go Vacation track was in the library yet. The cropped
+  square lives in `covers/go-vacation.jpg` and is
+  pattern-matched (filename/title/album) presentation-
+  side, so the cover applies automatically when the
+  merged OST is shelved, whatever it is named. Audio
+  files are untouched.
 - VGM cover art (v1.2.39): the VGM shelves had no album art at
   all -- all 419 tracks on VGM - Full / VGM NF & EDM showed the
   generic music-note placeholder, Project M included (Andrew,

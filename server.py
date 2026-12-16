@@ -311,14 +311,30 @@ CURATED_ART_OVERRIDES = {
     # his image now wins over. Cropped square, file untouched.
     "Super Mario Galaxy OST.mp3": "super-mario-galaxy.jpg",
 }
+# Pattern-keyed curated covers, for soundtracks Andrew supplied
+# art for before the audio landed (Go Vacation box art, Dec 16,
+# 2026, while AGY was still merging the OST playlist into one
+# file): matched against filename/title/album so the cover
+# applies automatically whatever the merged file ends up named,
+# and to any individual Go Vacation tracks shelved later.
+CURATED_ART_PATTERNS = [
+    (re.compile(r"go[\s_-]*vacation", re.I), "go-vacation.jpg"),
+]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "3"
+CURATED_ART_VERSION = "4"
 
 
 def curated_art_path(track):
     """Repo-kept cover Andrew supplied for this track, or None."""
     name = CURATED_ART_OVERRIDES.get(track.get("filename", ""))
+    if not name:
+        haystack = " ".join(str(track.get(k, "")) for k in
+                            ("filename", "title", "album"))
+        for pattern, cover in CURATED_ART_PATTERNS:
+            if pattern.search(haystack):
+                name = cover
+                break
     if not name:
         return None
     path = os.path.join(COVERS_DIR, name)

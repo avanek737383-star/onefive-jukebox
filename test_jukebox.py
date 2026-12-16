@@ -505,6 +505,22 @@ class JukeboxTest(unittest.TestCase):
         self.assertEqual(wonder["title"],
                          "Super Mario Bros. Wonder OST")
         self.assertEqual(wonder["artist"], "Nintendo")
+        # Go Vacation curated cover (Andrew-supplied box art,
+        # Dec 16, 2026): pattern-matched, so the merged OST
+        # gets its cover whatever AGY names the file, and
+        # unrelated tracks never match.
+        for fname in ("Go Vacation OST.opus",
+                      "Go Vacation VGM Soundtrack.mp3",
+                      "go_vacation-ost.flac"):
+            path = server.curated_art_path({"filename": fname})
+            self.assertTrue(path and path.endswith("go-vacation.jpg"),
+                            fname)
+        self.assertTrue(server.curated_art_path(
+            {"filename": "Hello My Holiday.mp3",
+             "album": "Go Vacation"}).endswith("go-vacation.jpg"))
+        self.assertIsNone(server.curated_art_path(
+            {"filename": "Vacation.mp3", "title": "Vacation",
+             "album": "Greatest Hits"}))
         wtrack = {"mtime": 1, "size": 2, "folder": "VGM - Full",
                   "filename": "Super Mario Wonder - OST 2.mp3"}
         stale = {"mtime": 1, "size": 2, "meta": {
