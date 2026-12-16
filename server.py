@@ -452,6 +452,13 @@ CURATED_ART_PATTERNS = [
     # later does too. Mario Kart 7 / Wii do not match.
     (re.compile(r"mario[\s_-]*kart[\s_-]*8", re.I),
      "mario-kart-8-deluxe.jpg"),
+    # Mario Kart 7 (Andrew supplied the box art Dec 16, 2026,
+    # already square): pattern-keyed so the giant VGM - Full
+    # OST and the Rainbow Road single in VGM NF & EDM both
+    # wear it, winning over the fetched VGM sleeve. Mario
+    # Kart 8 / Wii do not match. Files untouched.
+    (re.compile(r"mario[\s_-]*kart[\s_-]*7\b", re.I),
+     "mario-kart-7.jpg"),
     # Punch-Out!! (Andrew supplied the Wii box art Dec 16,
     # 2026, while AGY merges the 60-track OST playlist into
     # one file): pattern-keyed so it applies automatically
@@ -488,7 +495,7 @@ CURATED_ART_PATTERNS = [
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "20"
+CURATED_ART_VERSION = "21"
 
 
 def curated_art_path(track):

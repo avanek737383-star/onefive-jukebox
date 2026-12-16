@@ -618,3 +618,11 @@ Andrew's personal library, for Andrew's devices only.
   Bowser's Fury singles keep their own cover even though
   their album tag also says 3D World. Presentation-side;
   audio file untouched.
+
+- Mario Kart 7 cover art (v1.2.64): Andrew supplied the
+  box art himself (Dec 16, 2026, already square; resized
+  into the curated covers/ map). Pattern-keyed so the
+  giant VGM - Full OST and the Rainbow Road single in
+  VGM NF & EDM both wear it, beating the fetched VGM
+  sleeve; Mario Kart 8 and Mario Kart Wii keep their own
+  covers. Presentation-side; audio files untouched.

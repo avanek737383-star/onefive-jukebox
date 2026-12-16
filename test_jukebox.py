@@ -1391,8 +1391,11 @@ class JukeboxTest(unittest.TestCase):
             self.assertEqual(
                 server.public_track(mk8)["art_v"],
                 "curated" + server.CURATED_ART_VERSION)
-        self.assertIsNone(server.curated_art_path(
-            {"filename": "Mario Kart 7 - Rainbow Road.opus"}))
+        # Mario Kart 7 has its own Andrew-supplied cover
+        # (below), never the Mario Kart 8 Deluxe one.
+        self.assertFalse((server.curated_art_path(
+            {"filename": "Mario Kart 7 - Rainbow Road.opus"})
+            or "").endswith("mario-kart-8-deluxe.jpg"))
         # Mario Kart Wii has its own Andrew-supplied cover
         # (below), never the Mario Kart 8 Deluxe one.
         self.assertFalse((server.curated_art_path(
@@ -1447,6 +1450,35 @@ class JukeboxTest(unittest.TestCase):
         self.assertTrue(server.public_track(fling)["art"])
         self.assertEqual(server.public_track(fling)["art_v"],
                          "curated" + server.CURATED_ART_VERSION)
+        # Mario Kart 7 (Andrew, Dec 16, 2026): his supplied
+        # box art is pattern-keyed so the giant OST and the
+        # Rainbow Road single wear it; Mario Kart 8 / Wii
+        # must not inherit it.
+        for fname, title, album in (
+                ("Mario Kart 7 Study Music Full Mario Kart 7 "
+                 "Original Soundtrack.mp3",
+                 "Mario Kart 7 Study Music", ""),
+                ("Mario Kart 7 - Rainbow Road "
+                 "[082eZvnVD7M].opus",
+                 "Mario Kart 7 - Rainbow Road", ""),
+                ("Rainbow Road.opus", "Rainbow Road",
+                 "Mario Kart 7 Original Soundtrack")):
+            mk7 = {"id": "mk7", "title": title, "artist": "",
+                   "album": album, "art": False,
+                   "filename": fname}
+            mk7path = server.curated_art_path(mk7)
+            self.assertTrue(mk7path and os.path.isfile(mk7path),
+                            fname)
+            self.assertTrue(mk7path.endswith(
+                "mario-kart-7.jpg"), fname)
+            self.assertEqual(
+                server.public_track(mk7)["art_v"],
+                "curated" + server.CURATED_ART_VERSION)
+        for fname in ("Mario Kart 8 Deluxe OST.mp3",
+                      "Mario Kart Wii OST.m4a"):
+            self.assertFalse((server.curated_art_path(
+                {"filename": fname}) or "")
+                .endswith("mario-kart-7.jpg"), fname)
         # Punch-Out!! (Andrew, Dec 16, 2026): his supplied Wii
         # box art is pattern-keyed while AGY merges the OST,
         # so likely merged filenames match automatically.
