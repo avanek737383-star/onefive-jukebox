@@ -63,6 +63,20 @@ class JukeboxTest(unittest.TestCase):
             server.track_id("VGM NF & EDM/other.mp3"),
             server.track_id("VGM Not Full & EDM/song.mp3"))
 
+    def test_track_id_survives_pviii_rename(self):
+        # "PVII - C/S" -> "PVIII - C/S" (Dec 15, 2026, after the
+        # Dads Other CDs merge) must keep the same track ids, or
+        # Favorites/recent/index cache orphan.
+        self.assertEqual(
+            server.track_id("PVIII - S/01 Black Dog.mp3"),
+            server.track_id("PVII - S/01 Black Dog.mp3"))
+        self.assertEqual(
+            server.track_id("PVIII - C/Kutless.flac"),
+            server.track_id("PVII - C/Kutless.flac"))
+        self.assertNotEqual(
+            server.track_id("PVIII - C/song.mp3"),
+            server.track_id("PVIII - S/song.mp3"))
+
     def test_guess_title_artist(self):
         self.assertEqual(server.guess_title_artist("01 - A - B.mp3"), ("B", "A"))
         self.assertEqual(server.guess_title_artist("Plain.mp3"), ("Plain", ""))
@@ -307,7 +321,7 @@ class JukeboxTest(unittest.TestCase):
             "Ed Sheeran", "Taylor Swift Feat. Ed Sheeran"))
 
     def test_nonstudymusicnotai_stamp(self):
-        # PVII shelves: "NonStudyMusicNotAI" artist + "NonStudyMusic"
+        # PVIII shelves (renamed from PVII Dec 15, 2026): "NonStudyMusicNotAI" artist + "NonStudyMusic"
         # album + eagle cover (Dec 15, 2026 screenshots).
         self.assertTrue(server.is_generic_artist("NonStudyMusicNotAI"))
         self.assertTrue(server.is_generic_artist("Non Study Music Not AI"))
@@ -322,9 +336,9 @@ class JukeboxTest(unittest.TestCase):
             ("", True))
         # Curated overrides for the tracks with no surviving artist.
         beach = server.DISPLAY_OVERRIDES[
-            ("PVII - S", "01 Beach Boys (feat. Mike Love & Bru.mp3")]
+            ("PVIII - S", "01 Beach Boys (feat. Mike Love & Bru.mp3")]
         self.assertEqual(beach["artist"], "LOCASH")
-        dog = server.DISPLAY_OVERRIDES[("PVII - S", "01 Black Dog.mp3")]
+        dog = server.DISPLAY_OVERRIDES[("PVIII - S", "01 Black Dog.mp3")]
         self.assertEqual(dog["title"], "Black Dog")
         self.assertEqual(dog["album"], "Led Zeppelin IV")
         # George Winston Forest tracks whose titles can never
@@ -349,7 +363,7 @@ class JukeboxTest(unittest.TestCase):
         # Study shelf included (Dec 15, 2026 eagle-wall sweep);
         # a generic-labelled track with a genuine cover is not.
         self.assertTrue(server.stamped_art_suppressed(
-            {"stamped_art": True, "folder": "PVII - S"}))
+            {"stamped_art": True, "folder": "PVIII - S"}))
         self.assertTrue(server.stamped_art_suppressed(
             {"stamped_art": True,
              "folder": "00. Study Music XII.VIII"}))

@@ -70,7 +70,7 @@ LOCK = threading.Lock()
 GENERIC_ARTIST_RE = re.compile(
     r"(\bmix\s*$|^(non)?studymusic(notai|ai)?\d*$|^gagp$)",
     re.IGNORECASE)
-# Album tags stamped with the same playlist labels (the PVII shelves
+# Album tags stamped with the same playlist labels (the PVIII shelves
 # carried album "NonStudyMusic" with the eagle/flag cover).
 GENERIC_ALBUM_RE = re.compile(
     r"^(non)?studymusic(notai|ai)?\d*$", re.IGNORECASE)
@@ -149,22 +149,22 @@ NON_ARTISTS = {"various artists", "various", "unknown artist", "[unknown]"}
 # as "Back to Titanic (More Music from the Motion Picture)")
 # to artist+album.
 DISPLAY_OVERRIDES = {
-    ("PVII - S", "01 Beach Boys (feat. Mike Love & Bru.mp3"):
+    ("PVIII - S", "01 Beach Boys (feat. Mike Love & Bru.mp3"):
         {"artist": "LOCASH", "album": "", "generic_artist": True},
-    ("PVII - S", "05 Your Time Is Gonna Come.mp3"):
+    ("PVIII - S", "05 Your Time Is Gonna Come.mp3"):
         {"artist": "Led Zeppelin", "album": "Led Zeppelin",
          "album_artist": "Led Zeppelin", "generic_artist": True},
-    ("PVII - S", "03 You Really Got Me.mp3"):
+    ("PVIII - S", "03 You Really Got Me.mp3"):
         {"title": "You Really Got Me", "artist": "", "album": "",
          "generic_artist": True},
-    ("PVII - C", "Kutless - Not What You See - BEC Recordings (youtube).flac"):
+    ("PVIII - C", "Kutless - Not What You See - BEC Recordings (youtube).flac"):
         {"title": "Not What You See", "artist": "Kutless",
          "album": "", "generic_artist": True},
-    ("PVII - S", "01 Black Dog.mp3"):
+    ("PVIII - S", "01 Black Dog.mp3"):
         {"title": "Black Dog", "artist": "Led Zeppelin",
          "album": "Led Zeppelin IV", "album_artist": "Led Zeppelin",
          "generic_artist": True},
-    ("PVII - S", "03 You Shook Me.mp3"):
+    ("PVIII - S", "03 You Shook Me.mp3"):
         {"title": "You Shook Me", "artist": "Led Zeppelin",
          "album": "Led Zeppelin", "album_artist": "Led Zeppelin",
          "generic_artist": True},
@@ -299,8 +299,14 @@ def artist_matches(result_artist, artist):
 # from the path, so a renamed top folder is mapped back to its old
 # name for id purposes only. "VGM Not Full & EDM" became
 # "VGM NF & EDM" on Dec 15, 2026 so the folder dropdown entry and
-# its song count fit on one line on Andrew's phone.
-LEGACY_FOLDER_NAMES = {"VGM NF & EDM": "VGM Not Full & EDM"}
+# its song count fit on one line on Andrew's phone. The same day,
+# after Dads Other CDs merged into the Purchased shelves, Andrew
+# renamed "PVII - C" / "PVII - S" to "PVIII - C" / "PVIII - S".
+LEGACY_FOLDER_NAMES = {
+    "VGM NF & EDM": "VGM Not Full & EDM",
+    "PVIII - C": "PVII - C",
+    "PVIII - S": "PVII - S",
+}
 
 
 def track_id(rel):

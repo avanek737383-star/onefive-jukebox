@@ -224,6 +224,13 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   entry and its song count fit on one line. Track ids hash the
   old folder name for that shelf, so Favorites, recent, and the
   index cache survive the rename.
+- PVIII rename (v1.2.19): after Dads Other CDs merged into the
+  Purchased shelves (Dec 15, 2026), Andrew renamed PVII - C /
+  PVII - S to PVIII - C / PVIII - S. Track ids hash the old
+  folder names for those shelves (same legacy-name mapping as
+  the VGM rename), so Favorites, recent, and the index cache
+  survive; curated display overrides were re-keyed to the new
+  folder names, so Black Dog stays Black Dog. Files untouched.
 - No wake-lock or fullscreen controls of its own — the Service
   Launcher's master Awake toggle covers it, per fleet convention.
 
