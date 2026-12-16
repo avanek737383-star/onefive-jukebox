@@ -906,7 +906,11 @@ def search_relevance(track, words, close=None):
     phrase = " ".join(words)
     weights = (100, 80, 55, 45, 15)  # title artist album file folder
     fields = _search_fields(track)
-    score = 0
+    # Each signal counts once, at its best field: summing fields
+    # let an album name mentioning the artist ("The Best of
+    # MercyMe") shuffle an artist search out of A-Z order.
+    phrase_score = 0
+    word_scores = [0] * len(words)
     all_tokens = set()
     for field, weight in zip(fields, weights):
         if not field:
@@ -915,31 +919,28 @@ def search_relevance(track, words, close=None):
         token_set = set(tokens)
         all_tokens |= token_set
         if field == phrase:
-            score += weight * 12
+            phrase_score = max(phrase_score, weight * 12)
         elif len(words) > 1:
             if field.startswith(phrase + " "):
-                score += weight * 9
+                phrase_score = max(phrase_score, weight * 9)
             elif " " + phrase + " " in " " + field + " ":
-                score += weight * 7
+                phrase_score = max(phrase_score, weight * 7)
             elif phrase in field:
-                score += weight * 3
-        for word in words:
+                phrase_score = max(phrase_score, weight * 3)
+        for i, word in enumerate(words):
             if word in token_set:
-                score += weight * 2
+                word_scores[i] = max(word_scores[i], weight * 2)
             elif len(word) >= 2 and any(
                     token.startswith(word) for token in tokens):
-                score += weight
+                word_scores[i] = max(word_scores[i], weight)
             elif close and not close.get(word, set()).isdisjoint(
                     token_set):
-                score += weight // 2
+                word_scores[i] = max(word_scores[i], weight // 2)
             elif len(word) >= 3 and word in field:
-                score += weight // 4
+                word_scores[i] = max(word_scores[i], weight // 4)
+    score = phrase_score + sum(word_scores)
     if all(word in all_tokens for word in words):
         score += 250
-    # A shorter title is a closer match to the same words
-    # ("Hello" over "Hello Goodbye ..."), capped so it only
-    # ever breaks near-ties.
-    score -= min(len(fields[0].split()), 20)
     return score
 
 
