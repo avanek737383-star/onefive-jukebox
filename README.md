@@ -405,3 +405,11 @@ Andrew's personal library, for Andrew's devices only.
   "Super Mario Bros. Wonder OST" by Nintendo, like its
   shelf siblings. Cache entries predating a curated override
   now re-read automatically (Andrew, Dec 16, 2026).
+- Wonder cover art (v1.2.38): Andrew supplied the Super
+  Mario Bros. Wonder box art himself (Dec 16, 2026); the
+  5-hour OST had no embedded cover and no fetchable match.
+  A cropped square lives in `covers/` and is served
+  presentation-side at the normal art URL, keyed by
+  filename so it survives shelf moves and title fixes
+  (the curated-override plumbing rode in with v1.2.37).
+  The audio file is untouched.

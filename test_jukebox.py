@@ -1005,6 +1005,35 @@ class JukeboxTest(unittest.TestCase):
         finally:
             del server.TRACKS["a1"]
 
+    def test_curated_wonder_cover(self):
+        # Andrew, Dec 16, 2026: he supplied the Super Mario
+        # Bros. Wonder box art for the OST, which had no cover
+        # at all. Keyed by filename, the cropped square in
+        # covers/ is served at /api/art/<id> and public_track
+        # reports art with a cache-buster.
+        for filename in ("Super Mario Wonder - OST 2.mp3",
+                         "Super Mario Bros Wonder OST.opus"):
+            track = {"id": "w1", "title": "Super Mario Bros. Wonder OST",
+                     "artist": "Nintendo",
+                     "filename": filename, "art": False}
+            path = server.curated_art_path(track)
+            self.assertTrue(path and os.path.isfile(path))
+            pub = server.public_track(track)
+            self.assertTrue(pub["art"])
+            self.assertEqual(pub["art_v"],
+                             "curated" + server.CURATED_ART_VERSION)
+        other = {"id": "w2", "title": "Hero", "artist": "Skillet",
+                 "filename": "01 Hero.m4a", "art": False}
+        self.assertIsNone(server.curated_art_path(other))
+        server.TRACKS["w1"] = dict(track)
+        try:
+            status, headers, body = self.get("/api/art/w1")
+            self.assertEqual(status, 200)
+            self.assertEqual(headers["Content-Type"], "image/jpeg")
+            self.assertTrue(body.startswith(b"\xff\xd8\xff"))
+        finally:
+            del server.TRACKS["w1"]
+
     def test_favicon_and_manifest_icons(self):
         for path, ctype in (("/favicon.svg", "image/svg+xml"),
                             ("/favicon.ico", "image/x-icon"),
