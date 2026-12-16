@@ -383,6 +383,18 @@ CURATED_ART_OVERRIDES = {
         "super-smash-bros-brawl.jpg",
     "Super Smash Bros Brawl Full 100% singing.mp3":
         "super-smash-bros-brawl.jpg",
+    # Andrew supplied the Super Smash Bros. Ultimate key art
+    # himself (Dec 16, 2026); center-cropped square (he noted
+    # it would need a little cropping). Keyed by exact filename
+    # to the giant VGM - Full OST and the Ashley's Song single,
+    # NOT pattern-keyed: Brawl disk-project tracks carry
+    # "Ultimate Expanded Soundtrack" in their album tag and
+    # must not be dressed in Ultimate art. Files untouched.
+    "Super Smash Bros Ultimate OST.mp3":
+        "super-smash-bros-ultimate.jpg",
+    "Ashley's Song - Super Smash Bros. Ultimate Soundtrack "
+    "[zjEcKBEiw1Y].opus":
+        "super-smash-bros-ultimate.jpg",
 }
 # Pattern-keyed curated covers, for soundtracks Andrew supplied
 # art for before the audio landed (Go Vacation box art, Dec 16,
@@ -408,7 +420,7 @@ CURATED_ART_PATTERNS = [
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "10"
+CURATED_ART_VERSION = "11"
 
 
 def curated_art_path(track):

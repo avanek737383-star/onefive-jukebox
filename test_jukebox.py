@@ -1358,6 +1358,29 @@ class JukeboxTest(unittest.TestCase):
                       "Mario Kart Wii OST.m4a"):
             self.assertIsNone(server.curated_art_path(
                 {"filename": fname}), fname)
+        # Smash Ultimate cover (Andrew, Dec 16, 2026): exact
+        # filenames only -- the giant OST and Ashley's Song wear
+        # his key art, but a Brawl disk track whose album tag
+        # mentions Ultimate does not.
+        for fname in (
+                "Super Smash Bros Ultimate OST.mp3",
+                "Ashley's Song - Super Smash Bros. Ultimate "
+                "Soundtrack [zjEcKBEiw1Y].opus"):
+            ult = {"id": "ult", "title": "Ultimate", "artist": "",
+                   "album": "", "art": False, "filename": fname}
+            ultpath = server.curated_art_path(ult)
+            self.assertTrue(ultpath and os.path.isfile(ultpath),
+                            fname)
+            self.assertTrue(ultpath.endswith(
+                "super-smash-bros-ultimate.jpg"), fname)
+            self.assertEqual(
+                server.public_track(ult)["art_v"],
+                "curated" + server.CURATED_ART_VERSION)
+        self.assertIsNone(server.curated_art_path({
+            "filename": "X27 - Smash Bros Brawl - Credits List.mp3",
+            "title": "Credits - Super Smash Bros. Brawl",
+            "album": "Vol. 01: Super Smash Bros. \u266a Super "
+                     "Smash Bros. Ultimate Expanded Soundtrack"}))
         other = {"id": "w2", "title": "Hero", "artist": "Skillet",
                  "filename": "01 Hero.m4a", "art": False}
         self.assertIsNone(server.curated_art_path(other))

@@ -540,3 +540,11 @@ Andrew's personal library, for Andrew's devices only.
   N64 Rainbow Road) all wear it, and any Deluxe OST shelved
   later does too. Mario Kart 7 / Wii do not match.
   Presentation-side; audio files untouched.
+
+- Smash Ultimate cover art (v1.2.54): Andrew supplied the
+  key art himself (Dec 16, 2026); center-cropped square into
+  the curated covers/ map, keyed by exact filename to the
+  giant VGM - Full OST and the Ashley's Song single. Not
+  pattern-keyed: Brawl disk-project tracks mention Ultimate
+  in their album tag and keep their own art.
+  Presentation-side; audio files untouched.
