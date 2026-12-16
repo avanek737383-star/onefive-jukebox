@@ -1176,6 +1176,13 @@ class JukeboxTest(unittest.TestCase):
             self.assertTrue(pub["art"])
             self.assertEqual(pub["art_v"],
                              "curated" + server.CURATED_ART_VERSION)
+        galaxy = {"id": "g2", "title": "Super Mario Galaxy 2",
+                  "artist": "", "art": False,
+                  "filename": "Super Mario Galaxy 2 Original "
+                              "Soundtrack (2010).mp3"}
+        gpath = server.curated_art_path(galaxy)
+        self.assertTrue(gpath and os.path.isfile(gpath))
+        self.assertTrue(server.public_track(galaxy)["art"])
         other = {"id": "w2", "title": "Hero", "artist": "Skillet",
                  "filename": "01 Hero.m4a", "art": False}
         self.assertIsNone(server.curated_art_path(other))

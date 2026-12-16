@@ -454,3 +454,9 @@ Andrew's personal library, for Andrew's devices only.
   and wins over the fetched Wikipedia sleeve; a display
   override names the track properly, and the curated art_v
   bump makes browsers show it immediately.
+- Galaxy 2 cover art (v1.2.42): Andrew supplied the Super
+  Mario Galaxy 2 art himself (Dec 16, 2026); the 2.2-hour
+  OST in VGM - Full had no embedded cover. A cropped square
+  lives in covers/ and is served presentation-side at the
+  normal art URL, keyed by filename. The audio file is
+  untouched.

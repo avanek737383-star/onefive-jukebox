@@ -300,6 +300,11 @@ CURATED_ART_OVERRIDES = {
     # Andrew-supplied Wuhu Island image, center-cropped square
     # (Dec 16, 2026); wins over the fetched Wikipedia sleeve.
     "Wii Sports Resort OST.mp3": "wii-sports-resort.jpg",
+    # Andrew supplied the Super Mario Galaxy 2 art himself too
+    # (Dec 16, 2026); the 2.2-hour OST in VGM - Full had no
+    # embedded cover. Cropped square, file untouched.
+    "Super Mario Galaxy 2 Original Soundtrack (2010).mp3":
+        "super-mario-galaxy-2.jpg",
 }
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
