@@ -264,3 +264,13 @@ Andrew's personal library, for Andrew's devices only.
   library-known duration, treats a premature ended as a recoverable
   stall, and the stall watchdog no longer false-fires when iOS
   throttles timers while the clock still advances.
+- One-result search loops (v1.2.23): a search with a single result
+  used to expand into same-artist/shelf autoplay, so "crisp"
+  (Crisp Climb Castle) handed off to an unrelated Smash track
+  (Andrew, Dec 16, 2026). His rule: the search queue is the search
+  results, wrapping -- A B C A B C, and at length 1 that means the
+  one song repeats ad infinitum. The expansion is removed,
+  queueWraps() allows a one-song search queue (shuffle included),
+  the track is its own prefetched upcoming so the screen-off blob
+  handoff restarts it, and the queue line reads
+  'Queue: Search "crisp" \u00b7 looping \u00b7 1 of 1'.

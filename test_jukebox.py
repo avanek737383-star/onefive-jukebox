@@ -703,15 +703,24 @@ class JukeboxTest(unittest.TestCase):
         # Search autoplay (v1.2.13): queue snapshots the tapped
         # list's context (listCtx carried per row, listGen discards
         # stale loads), search queues wrap to the top instead of
-        # stopping (queueWraps), a one-result search expands with
-        # same-artist/shelf autoplay, and the player shows the queue
+        # stopping (queueWraps), and the player shows the queue
         # source + position (#nowQueue).
         self.assertIn(b'id="nowQueue"', body)
         self.assertIn(b"let listCtx", body)
         self.assertIn(b"playFromList(t, ctx)", body)
         self.assertIn(b"async function buildQueue(ctx)", body)
         self.assertIn(b"function queueWraps()", body)
-        self.assertIn(b"queueAutoplay=true", body)
+        # One-result search loops itself (v1.2.23, Andrew Dec 16:
+        # "crisp" must not hand off to an unrelated shelf track):
+        # no same-artist/shelf expansion, queueWraps allows length
+        # 1, the queue line says looping, and replaying the same
+        # src rewinds explicitly.
+        self.assertNotIn(b"queueAutoplay", body)
+        self.assertIn(b"queue.length > 0 && (repeat === 1", body)
+        self.assertIn("\\u00b7 looping".encode(), body)
+        self.assertIn(b"pos = queuePos; // one-song queue", body)
+        self.assertIn(b"if (sameTrack){ try { audio.currentTime = 0;",
+                      body)
         self.assertIn(b"updateQueueInfo()", body)
         self.assertIn(b"queue.unshift(t.id)", body)
         # Sticky search row (v1.2.14): sticks below the launcher

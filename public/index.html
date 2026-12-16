@@ -215,10 +215,9 @@ let queue = [], queuePos = -1, shuffle = false, repeat = 0; // 0 off 1 all 2 one
 // the tap lands -- a debounce race there could shrink the queue to
 // the one tapped song, so playback just stopped. listGen discards
 // stale list loads the same way. queueCtx is that snapshot for the
-// playing queue; queueAutoplay marks a one-result search expanded
-// with more by the same artist/shelf.
+// playing queue.
 let listCtx = {q:'', folder:'', favOnly:false}, listGen = 0;
-let queueCtx = null, queueAutoplay = false;
+let queueCtx = null;
 let current = null, errorStreak = 0, sleepTimer = null;
 // iOS background playback, round 2 (v1.2.10, Andrew's Maps/watch test
 // Dec 15, 2026): round 1 (v1.2.6) preloaded the next track into a
@@ -391,7 +390,7 @@ $('search').addEventListener('input', e=>{ clearTimeout(searchTimer);
 
 async function buildQueue(ctx){
   ctx = ctx || listCtx;
-  queueCtx = {...ctx}; queueAutoplay = false;
+  queueCtx = {...ctx};
   if (ctx.favOnly){ queue=(await loadFavorites()).map(t=>t.id); return; }
   const p=new URLSearchParams({q:ctx.q, folder:ctx.folder});
   queue=(await api('api/ids?'+p)).ids;
@@ -400,7 +399,7 @@ function queueLabel(){
   if (!queueCtx) return '';
   if (queueCtx.favOnly) return '♥ Favorites';
   if (queueCtx.q) return 'Search \u201c' + queueCtx.q + '\u201d' +
-    (queueAutoplay ? ' + autoplay' : '');
+    (queue.length === 1 ? ' \u00b7 looping' : '');
   return queueCtx.folder || 'All songs';
 }
 function updateQueueInfo(){
@@ -409,10 +408,13 @@ function updateQueueInfo(){
     : '';
 }
 // A search queue autoplays through its results and wraps to the top
-// instead of stopping at the last result (Spotify-style); folder /
-// All / Favorites queues still stop at the end unless Repeat All.
+// instead of stopping at the last result (Spotify-style): A B C
+// A B C. A ONE-result search is the same rule at queue length 1 --
+// it loops that song ad infinitum (Andrew, Dec 16, 2026, after
+// "crisp" handed off to an unrelated Smash track). Folder / All /
+// Favorites queues still stop at the end unless Repeat All.
 function queueWraps(){
-  return queue.length > 1 && (repeat === 1 || !!(queueCtx && queueCtx.q));
+  return queue.length > 0 && (repeat === 1 || !!(queueCtx && queueCtx.q));
 }
 function setPlaybackState(state){
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = state;
@@ -465,8 +467,11 @@ function prepareUpcoming(){
   clearUpcoming();
   if (!queue.length || queuePos < 0 || repeat === 2) return;
   let pos;
-  if (shuffle){ if (queue.length < 2) return;
-    do { pos = Math.floor(Math.random()*queue.length); } while (pos === queuePos);
+  if (shuffle){ if (queue.length < 2){
+      if (!queueWraps()) return;
+      pos = queuePos; // one-song queue: upcoming is itself, looping
+    } else
+      do { pos = Math.floor(Math.random()*queue.length); } while (pos === queuePos);
   } else pos = queuePos + 1;
   if (pos >= queue.length){ if (queueWraps()) pos = 0; else return; }
   const forPos = queuePos, id = queue[pos];
@@ -505,19 +510,11 @@ async function playFromList(t, ctx){
   // under us): keep the rest of the results queued behind it
   // instead of collapsing to a one-song queue that just stops.
   if (queuePos<0){ queue.unshift(t.id); queuePos=0; }
-  // One-result search: queue more by the same artist (or the same
-  // shelf) behind it NOW, while foreground prefetch can fetch the
-  // next song's bytes -- autoplay with no background network load.
-  if (queueCtx && queueCtx.q && queue.length < 2){
-    try {
-      const rel = t.artist ? {q:t.artist, folder:''}
-                           : {q:'', folder:t.folder || ''};
-      const ids=(await api('api/ids?'+new URLSearchParams(rel))).ids
-        .filter(id=>id!==t.id);
-      if (ids.length){ queue=[t.id, ...ids]; queuePos=0;
-        queueAutoplay=true; }
-    } catch(e){}
-  }
+  // One-result search: NO same-artist/shelf expansion (removed
+  // v1.2.23 at Andrew's word). The queue stays length 1 and
+  // queueWraps() loops it; prepareUpcoming claims the track as its
+  // own upcoming, so the blob handoff restarts it screen-off with
+  // no background network load.
   playTrack(t);
 }
 async function playAt(pos){
@@ -531,6 +528,7 @@ async function playAt(pos){
   catch(e){ toast('Could not load that track'); }
 }
 function playTrack(t, keepErrorStreak){
+  const sameTrack = current && current.id === t.id;
   current=t; rememberTrack(t); if (!keepErrorStreak) errorStreak=0;
   wantPlaying=true; pendingPlay=false; playRetries=0;
   recovering=false; stallRetries=0;
@@ -542,6 +540,10 @@ function playTrack(t, keepErrorStreak){
   // Same element, prefetched blob when we have it: this synchronous
   // src+play() pair is the whole background-advance mechanism.
   audio.src = blobCache.get(t.id) || ('api/stream/'+t.id);
+  // Looping a one-song queue (or Next on it) replays the same src:
+  // rewind explicitly, since assigning an identical blob URL may
+  // not reset an ended element's clock on its own.
+  if (sameTrack){ try { audio.currentTime = 0; } catch(e){} }
   tryPlay();
   $('nowTitle').textContent=t.title||t.filename;
   $('cur').textContent='0:00'; $('dur').textContent=fmt(t.duration);
