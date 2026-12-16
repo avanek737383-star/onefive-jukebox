@@ -408,6 +408,10 @@ CURATED_ART_OVERRIDES = {
     # filename, so Mario Kart 7 / 8 tracks keep their own art.
     # File untouched.
     "Mario Kart Wii OST.m4a": "mario-kart-wii.jpg",
+    # Andrew supplied the FlingSmash box art himself (Dec 16,
+    # 2026, already square); it wins over the fetched VGM
+    # sleeve for the VGM - Full OST. File untouched.
+    "Flingsmash OST.mp3": "flingsmash.jpg",
 }
 # Pattern-keyed curated covers, for soundtracks Andrew supplied
 # art for before the audio landed (Go Vacation box art, Dec 16,
@@ -433,7 +437,7 @@ CURATED_ART_PATTERNS = [
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "13"
+CURATED_ART_VERSION = "14"
 
 
 def curated_art_path(track):

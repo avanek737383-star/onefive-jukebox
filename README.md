@@ -563,3 +563,9 @@ Andrew's personal library, for Andrew's devices only.
   filename, winning over the fetched Wikipedia sleeve for
   the VGM - Full OST. Mario Kart 7 / 8 tracks keep their
   own art. Presentation-side; the audio file is untouched.
+
+- FlingSmash cover art (v1.2.57): Andrew supplied the
+  FlingSmash box art himself (Dec 16, 2026, already square);
+  resized into the curated covers/ map keyed by exact
+  filename, winning over the fetched VGM sleeve for the
+  VGM - Full OST. Presentation-side; audio file untouched.

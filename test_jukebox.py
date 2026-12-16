@@ -1418,6 +1418,17 @@ class JukeboxTest(unittest.TestCase):
         self.assertFalse((server.curated_art_path({
             "filename": "Mario Kart 8 Deluxe OST.mp3"}) or "")
             .endswith("mario-kart-wii.jpg"))
+        # FlingSmash (Andrew, Dec 16, 2026): his supplied box
+        # art covers the VGM - Full OST by exact filename.
+        fling = {"id": "fling", "title": "Flingsmash OST",
+                 "artist": "Nintendo", "art": False,
+                 "filename": "Flingsmash OST.mp3"}
+        flingpath = server.curated_art_path(fling)
+        self.assertTrue(flingpath and os.path.isfile(flingpath))
+        self.assertTrue(flingpath.endswith("flingsmash.jpg"))
+        self.assertTrue(server.public_track(fling)["art"])
+        self.assertEqual(server.public_track(fling)["art_v"],
+                         "curated" + server.CURATED_ART_VERSION)
         other = {"id": "w2", "title": "Hero", "artist": "Skillet",
                  "filename": "01 Hero.m4a", "art": False}
         self.assertIsNone(server.curated_art_path(other))
