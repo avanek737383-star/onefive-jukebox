@@ -569,3 +569,11 @@ Andrew's personal library, for Andrew's devices only.
   resized into the curated covers/ map keyed by exact
   filename, winning over the fetched VGM sleeve for the
   VGM - Full OST. Presentation-side; audio file untouched.
+
+- Punch-Out!! cover art (v1.2.58): Andrew supplied the Wii
+  Punch-Out!! box art himself (Dec 16, 2026, near-square;
+  center-cropped) while AGY was still merging the 60-track
+  OST playlist into one file, so it is pattern-keyed in the
+  curated covers/ map and applies automatically when the
+  merged OST is shelved, whatever it is named.
+  Presentation-side; audio files untouched.

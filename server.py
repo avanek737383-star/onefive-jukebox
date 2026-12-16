@@ -434,10 +434,16 @@ CURATED_ART_PATTERNS = [
     # later does too. Mario Kart 7 / Wii do not match.
     (re.compile(r"mario[\s_-]*kart[\s_-]*8", re.I),
      "mario-kart-8-deluxe.jpg"),
+    # Punch-Out!! (Andrew supplied the Wii box art Dec 16,
+    # 2026, while AGY merges the 60-track OST playlist into
+    # one file): pattern-keyed so it applies automatically
+    # when that file is shelved, whatever it is named, and
+    # to any individual Punch-Out!! tracks added later.
+    (re.compile(r"punch[\s_-]*out", re.I), "punch-out.jpg"),
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "14"
+CURATED_ART_VERSION = "15"
 
 
 def curated_art_path(track):

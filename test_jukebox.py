@@ -1429,6 +1429,17 @@ class JukeboxTest(unittest.TestCase):
         self.assertTrue(server.public_track(fling)["art"])
         self.assertEqual(server.public_track(fling)["art_v"],
                          "curated" + server.CURATED_ART_VERSION)
+        # Punch-Out!! (Andrew, Dec 16, 2026): his supplied Wii
+        # box art is pattern-keyed while AGY merges the OST,
+        # so likely merged filenames match automatically.
+        for fname in ("Punch Out!! - Soundtracks.opus",
+                      "Punch-Out!! OST.mp3", "PunchOut Wii OST.opus"):
+            ppath = server.curated_art_path({"filename": fname})
+            self.assertTrue(ppath and os.path.isfile(ppath), fname)
+            self.assertTrue(ppath.endswith("punch-out.jpg"), fname)
+        self.assertIsNone(server.curated_art_path(
+            {"filename": "Punchline Hero.mp3", "title": "Punchline",
+             "album": "Hero"}))
         other = {"id": "w2", "title": "Hero", "artist": "Skillet",
                  "filename": "01 Hero.m4a", "art": False}
         self.assertIsNone(server.curated_art_path(other))
