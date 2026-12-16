@@ -1479,6 +1479,27 @@ class JukeboxTest(unittest.TestCase):
             self.assertFalse((server.curated_art_path(
                 {"filename": fname}) or "")
                 .endswith("mario-kart-7.jpg"), fname)
+        # Sonic the Hedgehog 2 (Andrew, Dec 16, 2026): his
+        # supplied title-screen art covers the VGM - Full OST
+        # by exact filename; other Sonic singles must not
+        # inherit it.
+        sonic = {"id": "sonic2", "title": "Sonic The Hedgehog 2",
+                 "artist": "", "art": False,
+                 "filename": "Sonic The Hedgehog 2 "
+                 "(Gensis + Mega Drive).mp3"}
+        spath = server.curated_art_path(sonic)
+        self.assertTrue(spath and os.path.isfile(spath))
+        self.assertTrue(spath.endswith(
+            "sonic-the-hedgehog-2.jpg"))
+        self.assertTrue(server.public_track(sonic)["art"])
+        self.assertEqual(server.public_track(sonic)["art_v"],
+                         "curated" + server.CURATED_ART_VERSION)
+        for fname in ("U09 - Sonic Adventure 2 - Live And "
+                      "Learn.mp3",
+                      "U06 - Sonic CD - Sonic Boom.mp3"):
+            self.assertFalse((server.curated_art_path(
+                {"filename": fname}) or "")
+                .endswith("sonic-the-hedgehog-2.jpg"), fname)
         # Punch-Out!! (Andrew, Dec 16, 2026): his supplied Wii
         # box art is pattern-keyed while AGY merges the OST,
         # so likely merged filenames match automatically.

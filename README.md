@@ -636,3 +636,10 @@ Andrew's personal library, for Andrew's devices only.
   only. Wii Music Collection and the Float Away mixes keep
   their own sleeves. Presentation-side; audio files
   untouched.
+
+- Sonic the Hedgehog 2 cover art (v1.2.66): Andrew supplied
+  the title-screen art himself (Dec 16, 2026); center-cropped
+  square into the curated covers/ map, keyed by exact filename
+  to the giant VGM - Full OST, beating the fetched VGM sleeve.
+  The Sonic Adventure / CD / Heroes singles keep their own art.
+  Presentation-side; audio file untouched.

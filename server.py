@@ -444,6 +444,14 @@ CURATED_ART_OVERRIDES = {
     "Nintendo music to Slow Down to.mp3": "nintendo-mixes.jpg",
     "Nostalgic Nintendo music for a cozy morning.mp3":
         "nintendo-mixes.jpg",
+    # Andrew supplied the Sonic the Hedgehog 2 title-screen
+    # art himself (Dec 16, 2026); center-cropped square.
+    # Keyed by exact filename to the giant VGM - Full OST,
+    # so the Sonic Adventure / CD / Heroes singles in the
+    # Brawl disk-project folder keep their own art. It wins
+    # over the fetched VGM sleeve. File untouched.
+    "Sonic The Hedgehog 2 (Gensis + Mega Drive).mp3":
+        "sonic-the-hedgehog-2.jpg",
 }
 # Pattern-keyed curated covers, for soundtracks Andrew supplied
 # art for before the audio landed (Go Vacation box art, Dec 16,
@@ -509,7 +517,7 @@ CURATED_ART_PATTERNS = [
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "22"
+CURATED_ART_VERSION = "23"
 
 
 def curated_art_path(track):
