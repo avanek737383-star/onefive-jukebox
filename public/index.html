@@ -61,6 +61,16 @@
   .row { display:flex; align-items:center; gap:12px; width:100%; text-align:left;
     padding:10px 10px; border:0; border-bottom:1px solid #241d40; background:none; color:inherit; }
   .row.playing { background:#251b47; border-radius:14px; }
+  /* Desktop affordance (v1.2.27, Andrew Dec 16, 2026): song rows
+     are divs, so the button{cursor:pointer} rule never reached
+     them and hovering a listing on his Mac kept the plain arrow.
+     Rows (and everything in them) now show the pointing hand,
+     with a hover wash on devices that actually hover. */
+  .row, .row * { cursor:pointer; }
+  @media (hover:hover) {
+    .row:hover { background:#1e1833; border-radius:14px; }
+    .row.playing:hover { background:#251b47; }
+  }
   .thumb { width:46px; height:46px; border-radius:10px; flex:0 0 46px; object-fit:cover;
     background:linear-gradient(135deg,#372d57,#5a3fae); display:flex; align-items:center;
     justify-content:center; font-size:20px; overflow:hidden; }
@@ -157,8 +167,17 @@
   #nextLoad.show { opacity:1; visibility:visible;
     transform:translate(-50%,0) scale(1);
     transition:opacity .35s ease, transform .35s ease, visibility 0s; }
-  #nextLoadText { font-size:14px; font-weight:700; text-align:center;
-    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  /* Percent gets its own span (v1.2.27): it used to ride at the
+     end of the one-line label, so a long title ellipsized it
+     clean off the pill (Andrew's Mac screenshot, Dec 16, 2026 --
+     bar moving, no number). The title truncates; the percent
+     never does. */
+  #nextLoadText { display:flex; align-items:baseline;
+    justify-content:center; gap:8px;
+    font-size:14px; font-weight:700; text-align:center; }
+  #nextLoadTitle { min-width:0; white-space:nowrap;
+    overflow:hidden; text-overflow:ellipsis; }
+  #nextLoadPct { flex:0 0 auto; font-variant-numeric:tabular-nums; }
   #nextLoadBarWrap { height:7px; border-radius:99px; background:#2c2154;
     margin-top:8px; overflow:hidden; }
   #nextLoadBar { height:100%; width:0%; border-radius:99px;
@@ -217,7 +236,7 @@
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="nextLoad" role="status" aria-live="polite">
-  <div id="nextLoadText">Loading… 0%</div>
+  <div id="nextLoadText"><span id="nextLoadTitle">Loading…</span><span id="nextLoadPct">0%</span></div>
   <div id="nextLoadBarWrap"><div id="nextLoadBar"></div></div>
 </div>
 <!-- ONE audio element, forever (v1.2.10): iOS ties the background
@@ -544,8 +563,8 @@ function prepareUpcoming(){
     .catch(()=>{ if (upcomingPos === pos) upcomingPos = null; });
 }
 function showNextLoad(t, pct){
-  $('nextLoadText').textContent =
-    'Loading ' + (t.title||t.filename) + ' \u2014 ' + pct + '%';
+  $('nextLoadTitle').textContent = 'Loading ' + (t.title||t.filename);
+  $('nextLoadPct').textContent = pct + '%';
   $('nextLoadBar').style.width = pct + '%';
   $('nextLoad').classList.add('show');
 }

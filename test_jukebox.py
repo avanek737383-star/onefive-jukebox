@@ -743,6 +743,16 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"showNextLoad(t, 100)", body)
         self.assertIn(b"if (pendingLoad) return;", body)
         self.assertIn(b"loadThenPlay(t, data);", body)
+        # Percent + cursor (v1.2.27): the percent lives in its
+        # own span so a long title cannot ellipsize it off the
+        # pill, and song rows (divs, not buttons) show the
+        # pointing-hand cursor on desktop.
+        self.assertIn(b'id="nextLoadTitle"', body)
+        self.assertIn(b'id="nextLoadPct"', body)
+        self.assertIn(b"$('nextLoadPct').textContent = pct + '%'", body)
+        self.assertIn(b"#nextLoadPct { flex:0 0 auto;", body)
+        self.assertIn(b".row, .row * { cursor:pointer; }", body)
+        self.assertIn(b"@media (hover:hover)", body)
         self.assertIn(b"playbackState", body)
         self.assertIn(b"wantPlaying", body)
         # Compact header (v1.2.8): short title shares the launcher

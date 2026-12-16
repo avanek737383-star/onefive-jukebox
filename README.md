@@ -304,3 +304,11 @@ Andrew's personal library, for Andrew's devices only.
   load keeps the current song playing and says so; the current
   song ending mid-load waits for the tapped song instead of
   auto-advancing past it (Andrew, Dec 16, 2026).
+- Loading percent + pointer cursor (v1.2.27): the percent now
+  lives in its own never-truncated span beside the loading
+  title -- it used to sit at the end of the one-line label, so
+  a long title ellipsized it off the pill entirely (Andrew's
+  Mac screenshot, Dec 16, 2026). Song rows also show the
+  pointing-hand cursor on desktop (rows are divs, so the
+  button cursor rule never reached them), with a hover wash
+  on devices that hover.
