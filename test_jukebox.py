@@ -931,6 +931,11 @@ class JukeboxTest(unittest.TestCase):
                   "embedded_art": False, "art_hash": ""}
         self.assertTrue(server.uses_generated_ai_cover(shared))
         self.assertTrue(server.uses_generated_ai_cover(no_art))
+        # Study-shelf Suno tracks wearing only the suppressed
+        # stamped eagle cover get a generated cover too.
+        stamped = dict(no_art, embedded_art=True,
+                       stamped_art=True, art_hash="e" * 64)
+        self.assertTrue(server.uses_generated_ai_cover(stamped))
         self.assertFalse(server.uses_generated_ai_cover(genuine))
         self.assertFalse(server.uses_generated_ai_cover(not_ai))
         svg = server.ai_cover_svg(shared)

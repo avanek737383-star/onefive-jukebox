@@ -783,7 +783,8 @@ def stamped_art_suppressed(track):
 # Audited Dec 16, 2026: 413 of 419 tracks on "01. Non Study Music -
 # AI" embed the exact same cover image, all 532 "Study Music: The
 # Suno Sessions" tracks embed one other shared cover, and 283 more
-# Suno tracks on the Study shelf have no cover at all. Andrew asked
+# Suno tracks on the Study shelf carry only the stamped eagle
+# playlist cover, which is suppressed -- no usable cover at all. Andrew asked
 # for a uniquely generated cover per song, based on the title (his
 # example: "5G" big inside the art for 5G Everywhere). The six AI
 # tracks with genuine one-off embedded covers keep them: generation
@@ -861,7 +862,9 @@ def uses_generated_ai_cover(track):
     embedded cover always wins."""
     if not is_ai_track(track):
         return False
-    if not track.get("embedded_art"):
+    if not track.get("embedded_art") or track.get("stamped_art"):
+        # No cover, or only a stamped playlist cover (the 283
+        # Study-shelf Suno tracks wearing the suppressed eagle).
         return True
     return track.get("art_hash", "") in AI_GENERIC_ART_HASHES
 

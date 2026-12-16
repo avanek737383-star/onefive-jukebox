@@ -360,7 +360,8 @@ Andrew's personal library, for Andrew's devices only.
   generic cover -- audited Dec 16, 2026, 413 of 419 tracks on
   Non Study Music - AI embed one identical image, all 532 Study
   Music Suno Sessions tracks embed one other, and 283 more Suno
-  tracks on the Study shelf had no cover at all. Each of those
+  tracks on the Study shelf carried only the stamped eagle
+  playlist cover, which is suppressed. Each of those
   1,228 songs now gets a uniquely generated cover drawn from its
   title (Andrew's example: "5G" big inside the art for
   5G Everywhere): a keyword motif where the title suggests one
@@ -384,3 +385,9 @@ Andrew's personal library, for Andrew's devices only.
   sets the theme before first paint, and re-checks every
   minute and on tab return so an open page flips itself at
   sunrise/sunset. The browser chrome color follows too.
+- AI covers, Study shelf (v1.2.35): the 283 Study-shelf Suno
+  tracks turned out to carry the stamped eagle cover rather
+  than no cover, so the first generated-cover pass skipped
+  them; stamped-art AI tracks now count as coverless for
+  generation, verified live by art_v counts per shelf
+  (Andrew, Dec 16, 2026).
