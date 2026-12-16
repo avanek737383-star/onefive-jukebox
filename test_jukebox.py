@@ -351,6 +351,45 @@ class JukeboxTest(unittest.TestCase):
         self.assertFalse(server.artist_matches(
             "Ed Sheeran", "Taylor Swift Feat. Ed Sheeran"))
 
+    def test_vgm_art_key_mapping(self):
+        # Andrew, Dec 16, 2026: VGM shelves had no art at all.
+        # Tracks map by game/franchise to one shared fetched cover.
+        def key(**kw):
+            base = {"folder": "VGM NF & EDM", "title": "", "artist": "",
+                    "filename": "", "subpath": "", "album": ""}
+            base.update(kw); return server.vgm_art_key(base)
+        self.assertEqual(key(
+            title="Menu (Project M)", artist="A01",
+            subpath="VGM NF & EDM/Disk Projects/super smash bros "
+                    "brawl plus super smash bros brawl project m ost"),
+            "project-m")
+        self.assertEqual(key(folder="VGM - Full",
+            title="Full Custom Soundtrack", artist="Project M"),
+            "project-m")
+        self.assertEqual(key(title="01 - Air Race (Track A)",
+            artist="Deca Sports 3"), "deca-sports")
+        self.assertEqual(key(folder="VGM - Full",
+            title="Super Mario Galaxy 2 Original Soundtrack (2010)"),
+            "mario-galaxy-2")
+        self.assertEqual(key(title="Gusty Garden",
+            artist="Super Mario Galaxy"), "mario-galaxy")
+        self.assertEqual(key(
+            title="Mario Kart 8 Deluxe OST: Hyrule Circuit"),
+            "mario-kart-8")
+        self.assertEqual(key(title="Cetus | House | NCS",
+            artist="Lensko"), "lensko-cetus")
+        self.assertEqual(key(folder="PVIII - S",
+            title="Super Mario Galaxy"), "")
+        a = server.enriched_art_path({"folder": "VGM - Full",
+            "title": "Mario Kart Wii OST", "artist": "", "filename": "",
+            "subpath": "", "album": "", "album_artist": ""})
+        b = server.enriched_art_path({"folder": "VGM NF & EDM",
+            "title": "MKW", "artist": "Toad_s Factory Outside",
+            "filename": "", "subpath": "", "album": "",
+            "album_artist": ""})
+        self.assertEqual(a, b)
+        self.assertTrue(a.endswith("vgm-mario-kart-wii.jpg"))
+
     def test_nonstudymusicnotai_stamp(self):
         # PVIII shelves (renamed from PVII Dec 15, 2026): "NonStudyMusicNotAI" artist + "NonStudyMusic"
         # album + eagle cover (Dec 15, 2026 screenshots).

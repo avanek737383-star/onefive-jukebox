@@ -413,3 +413,18 @@ Andrew's personal library, for Andrew's devices only.
   filename so it survives shelf moves and title fixes
   (the curated-override plumbing rode in with v1.2.37).
   The audio file is untouched.
+- VGM cover art (v1.2.39): the VGM shelves had no album art at
+  all -- all 419 tracks on VGM - Full / VGM NF & EDM showed the
+  generic music-note placeholder, Project M included (Andrew,
+  Dec 16, 2026). iTunes exact matching can never fix these
+  (slot-code artists, empty albums, Nintendo soundtracks mostly
+  absent), so VGM tracks now map by game/franchise from folder,
+  subpath, title, and filename to that game's box art, fetched
+  from Wikipedia's summary API and cached presentation-side in
+  .art-cache/vgm-<game>.jpg; files never rewritten. The whole
+  Project M / Brawl OST folder shares the Project M title-screen
+  art Andrew pointed at (seeded into the cache; Wikipedia logo
+  is the refetch fallback). Deca Sports has no Wikipedia cover,
+  so it wears the Wii Sports sleeve rather than the placeholder,
+  and the Lensko EDM singles fetch their real iTunes single
+  covers by cleaned title.

@@ -693,6 +693,9 @@ def cache_usable(cached, track):
 
 
 def enriched_art_path(track):
+    vgm_key = vgm_art_key(track)
+    if vgm_key:
+        return os.path.join(ART_CACHE_DIR, f"vgm-{vgm_key}.jpg")
     artist = track.get("album_artist") or track.get("artist", "")
     if is_generic_artist(artist):
         artist = track.get("artist", "")
@@ -796,6 +799,8 @@ def fetch_album_art(track):
         artist = track.get("artist", "")
     artist = primary_artist(artist)
     album = track.get("album", "")
+    if vgm_art_key(track):
+        return fetch_vgm_art(track)
     url = ""
     if artist and album:
         url = choose_artwork(
@@ -813,6 +818,151 @@ def fetch_album_art(track):
     with urllib.request.urlopen(req, timeout=15) as resp:
         data = resp.read()
     return data if data[:3] == b"\xff\xd8\xff" else b""
+
+
+# --- VGM cover art fetched from the internet (v1.2.39) ---------------
+# Andrew, Dec 16, 2026: the VGM shelves had no album art at all --
+# every one of the 419 tracks on "VGM - Full" / "VGM NF & EDM"
+# showed the generic music-note placeholder, Project M included.
+# iTunes exact matching can never fix these (artist tags are slot
+# codes like "A20"/"N12", album tags are empty, and Nintendo
+# soundtracks mostly are not on iTunes), so VGM tracks are mapped
+# by game/franchise -- from folder, subpath, title, and filename --
+# to that game's box art, fetched from Wikipedia's summary API
+# (which returns the infobox cover) and cached presentation-side
+# in .art-cache/vgm-<game>.jpg. Files are never rewritten. One
+# cover per game: the whole 338-track Project M / Brawl OST folder
+# shares the Project M art Andrew pointed at (seeded into the
+# cache from his title-screen image; the Wikipedia Project M logo
+# is the fetch fallback if the cache is ever cleared). Deca Sports
+# has no Wikipedia cover at all, so it falls back to the Wii Sports
+# sleeve rather than the placeholder -- Andrew's rule was art over
+# no art, even snagged off the internet. The Lensko EDM singles on
+# the same shelf fetch their real single covers from iTunes by
+# cleaned title. Ambient "Nintendo music to..." compilations map
+# to the closest game cover (Galaxy / Wii Music).
+VGM_FOLDERS = {"VGM - Full", "VGM NF & EDM"}
+VGM_ART_WIKI = {
+    "project-m": "Project M (video game)",
+    "brawl": "Super Smash Bros. Brawl",
+    "ultimate": "Super Smash Bros. Ultimate",
+    "deca-sports": "Wii Sports",
+    "bowsers-fury": "Bowser's Fury",
+    "mario-kart-8": "Mario Kart 8 Deluxe",
+    "mario-kart-7": "Mario Kart 7",
+    "mario-kart-wii": "Mario Kart Wii",
+    "mario-galaxy-2": "Super Mario Galaxy 2",
+    "mario-galaxy": "Super Mario Galaxy",
+    "nsmb-2": "New Super Mario Bros. 2",
+    "nsmb-u": "New Super Mario Bros. U",
+    "nsmb-wii": "New Super Mario Bros. Wii",
+    "mario-3d-world": "Super Mario 3D World",
+    "mario-odyssey": "Super Mario Odyssey",
+    "mario-wonder": "Super Mario Bros. Wonder",
+    "mario-run": "Super Mario Run",
+    "flingsmash": "FlingSmash",
+    "fifa-09": "FIFA 09",
+    "madden-13": "Madden NFL 13",
+    "sonic-2": "Sonic the Hedgehog 2",
+    "wipeout": "Wipeout (video game)",
+    "wii-sports-resort": "Wii Sports Resort",
+    "switch-sports": "Nintendo Switch Sports",
+    "wii-music": "Wii Music",
+}
+# Ordered: first match wins, so specific games precede franchises
+# (Galaxy 2 before Galaxy, Project M before Brawl).
+VGM_ART_RULES = [
+    (("project m", "projectm"), "project-m"),
+    (("deca sports", "decasports"), "deca-sports"),
+    (("smash bros ultimate", "ashley s song"), "ultimate"),
+    (("smash bros brawl", "ssb main"), "brawl"),
+    (("bowser s fury",), "bowsers-fury"),
+    (("mario kart 8",), "mario-kart-8"),
+    (("mario kart 7",), "mario-kart-7"),
+    (("mario kart wii", "toad s factory"), "mario-kart-wii"),
+    (("mario galaxy 2",), "mario-galaxy-2"),
+    (("new super mario bros 2",), "nsmb-2"),
+    (("new super mario bros u",), "nsmb-u"),
+    (("super mario bros wii",), "nsmb-wii"),
+    (("mario 3d world",), "mario-3d-world"),
+    (("mario odyssey",), "mario-odyssey"),
+    (("mario wonder", "mario bros wonder"), "mario-wonder"),
+    (("mario run",), "mario-run"),
+    (("flingsmash",), "flingsmash"),
+    (("fifa 09",), "fifa-09"),
+    (("madden nfl 13",), "madden-13"),
+    (("sonic the hedgehog 2",), "sonic-2"),
+    (("wipeout",), "wipeout"),
+    (("wii sports resort",), "wii-sports-resort"),
+    (("nintendo switch sports",), "switch-sports"),
+    (("wii music",), "wii-music"),
+    (("mario galaxy", "float away"), "mario-galaxy"),
+    (("nintendo music", "nostalgic nintendo"), "wii-music"),
+]
+
+
+def vgm_art_key(track):
+    """Game-cover key for a VGM-shelf track, or '' if unmapped."""
+    if track.get("folder") not in VGM_FOLDERS:
+        return ""
+    if (track.get("artist") or "").strip().lower() == "lensko":
+        title = norm_text(track.get("title", "")).split()
+        return "lensko-" + (title[0] if title else "single")
+    hay = norm_text(" ".join(str(track.get(k, "")) for k in
+                             ("title", "artist", "filename",
+                              "subpath", "album")))
+    for needles, key in VGM_ART_RULES:
+        if any(n in hay for n in needles):
+            return key
+    return ""
+
+
+def _to_jpeg(data):
+    """Normalize fetched art (PNG box art, logos) to JPEG via
+    ImageMagick, max 600px, aspect kept. b'' if it cannot."""
+    if data[:3] == b"\xff\xd8\xff":
+        return data
+    try:
+        proc = subprocess.run(
+            ["magick", "-", "-resize", "600x600>", "jpg:-"],
+            input=data, capture_output=True, timeout=30)
+        out = proc.stdout
+        return out if out[:3] == b"\xff\xd8\xff" else b""
+    except Exception:
+        return b""
+
+
+def fetch_vgm_art(track):
+    """Box art for a VGM track's game, or b'' if unmapped/no cover."""
+    key = vgm_art_key(track)
+    if not key:
+        return b""
+    url = ""
+    if key.startswith("lensko-"):
+        title = re.split(r"\s*[\|\[]", track.get("title", ""))[0].strip()
+        url = choose_artwork(
+            _itunes_search(f"Lensko {title}", "song"),
+            "Lensko", title=title)
+    else:
+        wiki = VGM_ART_WIKI[key]
+        summary = ("https://en.wikipedia.org/api/rest_v1/page/summary/"
+                   + urllib.parse.quote(wiki.replace(" ", "_"),
+                                        safe="()"))
+        req = urllib.request.Request(
+            summary, headers={"User-Agent": "ONEFIVEJukebox/1.2"})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            url = (json.load(resp).get("thumbnail") or {}).get(
+                "source", "")
+        # Strip tracking params; ask Wikimedia for a 600px thumb
+        # instead of the tiny default where the URL shape allows.
+        url = url.split("?")[0]
+        url = re.sub(r"/(\d+)px-", "/600px-", url)
+    if not url:
+        return b""
+    req = urllib.request.Request(
+        url, headers={"User-Agent": "ONEFIVEJukebox/1.2"})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        return _to_jpeg(resp.read())
 
 
 def stamped_art_suppressed(track):
@@ -1320,7 +1470,7 @@ def ai_cover_png(track):
 
 # Negative-cache version: bump when the artwork matcher improves
 # so old misses are retried once instead of waiting out 30 days.
-ART_MISS_VERSION = "3"
+ART_MISS_VERSION = "4"
 
 
 def enrich_art():
@@ -1468,7 +1618,9 @@ def public_track(t):
     # shared embedded cover used to; art_v busts the browser's
     # day-long art cache so the new cover shows immediately.
     out["art_v"] = (AI_COVER_VERSION
-                    if uses_generated_ai_cover(t) else "")
+                    if uses_generated_ai_cover(t)
+                    else "vgm1" if vgm_art_key(t) and t.get("art")
+                    else "")
     if curated_art_path(t):
         out["art"] = True
         out["art_v"] = "curated" + CURATED_ART_VERSION
