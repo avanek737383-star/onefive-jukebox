@@ -811,6 +811,22 @@ class JukeboxTest(unittest.TestCase):
         self.assertNotIn(b"All songs", body)
         self.assertIn(b"playbackState", body)
         self.assertIn(b"wantPlaying", body)
+        # Sunrise/sunset theme (v1.2.34, Andrew Dec 16, 2026):
+        # light between sunrise and sunset, dark otherwise --
+        # computed in-page for Hudsonville, MI (NOAA equations),
+        # set before first paint, re-checked every minute; the
+        # light palette rides CSS variables, dark stays default.
+        self.assertIn(b"function applySolarTheme()", body)
+        self.assertIn(b"var LAT = 42.871, LON = -85.861", body)
+        self.assertIn(b"dataset.theme = light ? 'light' : 'dark'", body)
+        self.assertIn(b"setInterval(applySolarTheme, 60000)", body)
+        self.assertIn(b'html[data-theme="light"]', body)
+        self.assertIn(b"--bg:#f6f2ff", body)
+        self.assertIn(b"background:var(--bg); color:var(--text)", body)
+        self.assertIn(b"color-scheme: light", body)
+        # The solar script must run before the stylesheet paints.
+        self.assertLess(body.index(b"applySolarTheme"),
+                        body.index(b"<style>"))
         # Compact header (v1.2.8): short title shares the launcher
         # Awake/X line (safe-area + 10px, 52px, right ~218px reserved),
         # stats centered underneath, no 76px embedded body offset

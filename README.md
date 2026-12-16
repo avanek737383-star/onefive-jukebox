@@ -374,3 +374,13 @@ Andrew's personal library, for Andrew's devices only.
   Media Session lock-screen artwork, which does not reliably
   accept SVG, and an art_v cache-buster makes the new covers
   show immediately instead of after the day-long art cache.
+- Sunrise/sunset theme (v1.2.34): light between sunrise and
+  sunset, dark between sunset and sunrise (Andrew, Dec 16,
+  2026) -- the sun decides, not the phone's appearance
+  setting. The Jukebox was dark-only before; it now has a
+  light palette on CSS variables, and a small script in the
+  page head computes Hudsonville, MI sunrise/sunset in-page
+  (NOAA solar equations, no network, no location prompt),
+  sets the theme before first paint, and re-checks every
+  minute and on tab return so an open page flips itself at
+  sunrise/sunset. The browser chrome color follows too.

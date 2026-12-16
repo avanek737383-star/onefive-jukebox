@@ -4,14 +4,97 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14101f">
+<script>
+/* Sunrise/sunset theme (v1.2.34, Andrew Dec 16, 2026): light
+   between sunrise and sunset, dark between sunset and sunrise --
+   the sun decides, not the phone's appearance setting, which
+   Andrew may keep on one mode all day. Solar times are computed
+   in-page (NOAA equations, no network, no location prompt) for
+   Hudsonville, MI, Andrew's home base; campus is ~15 miles away,
+   a minute or so of difference. Runs in <head> so the first
+   paint is already the right theme, re-checks every minute and
+   on return to the tab, so an open Jukebox flips itself at
+   sunrise/sunset. */
+(function(){
+  var LAT = 42.871, LON = -85.861; /* Hudsonville, MI */
+  function rad(d){ return d * Math.PI / 180; }
+  function deg(r){ return r * 180 / Math.PI; }
+  function sunTimes(dayMs){
+    var JD = dayMs / 86400000 + 2440587.5, T = (JD - 2451545) / 36525;
+    var L0 = (280.46646 + T * (36000.76983 + 0.0003032 * T)) % 360;
+    if (L0 < 0) L0 += 360;
+    var M = 357.52911 + T * (35999.05029 - 0.0001537 * T);
+    var e = 0.016708634 - T * (0.000042037 + 0.0000001267 * T);
+    var C = Math.sin(rad(M)) * (1.914602 - T * (0.004817 + 0.000014 * T))
+          + Math.sin(rad(2 * M)) * (0.019993 - 0.000101 * T)
+          + Math.sin(rad(3 * M)) * 0.000289;
+    var lambda = L0 + C - 0.00569
+               - 0.00478 * Math.sin(rad(125.04 - 1934.136 * T));
+    var eps0 = 23 + (26 + (21.448 - T * (46.815
+             + T * (0.00059 - T * 0.001813))) / 60) / 60;
+    var eps = eps0 + 0.00256 * Math.cos(rad(125.04 - 1934.136 * T));
+    var decl = Math.asin(Math.sin(rad(eps)) * Math.sin(rad(lambda)));
+    var y = Math.pow(Math.tan(rad(eps / 2)), 2);
+    var eq = 4 * deg(y * Math.sin(rad(2 * L0))
+           - 2 * e * Math.sin(rad(M))
+           + 4 * e * y * Math.sin(rad(M)) * Math.cos(rad(2 * L0))
+           - 0.5 * y * y * Math.sin(rad(4 * L0))
+           - 1.25 * e * e * Math.sin(rad(2 * M)));
+    var cosHA = Math.cos(rad(90.833))
+              / (Math.cos(rad(LAT)) * Math.cos(decl))
+              - Math.tan(rad(LAT)) * Math.tan(decl);
+    var HA = deg(Math.acos(Math.max(-1, Math.min(1, cosHA))));
+    return { sunrise: dayMs + (720 - 4 * (LON + HA) - eq) * 60000,
+             sunset:  dayMs + (720 - 4 * (LON - HA) - eq) * 60000 };
+  }
+  function applySolarTheme(){
+    var now = Date.now();
+    var utcMidnight = Math.floor(now / 86400000) * 86400000;
+    var light = false;
+    /* Check yesterday/today/tomorrow (UTC): a summer sunset lands
+       after UTC midnight, so one day's pair is not enough. */
+    for (var i = -1; i <= 1; i++){
+      var t = sunTimes(utcMidnight + i * 86400000);
+      if (now >= t.sunrise && now < t.sunset) light = true;
+    }
+    document.documentElement.dataset.theme = light ? 'light' : 'dark';
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = light ? '#f6f2ff' : '#14101f';
+  }
+  window.applySolarTheme = applySolarTheme;
+  applySolarTheme();
+  setInterval(applySolarTheme, 60000);
+  document.addEventListener('visibilitychange', function(){
+    if (!document.hidden) applySolarTheme();
+  });
+})();
+</script>
 <title>ONEFIVE Jukebox</title>
 <link rel="icon" href="favicon.svg?v=1.2.1" type="image/svg+xml">
 <link rel="icon" href="favicon.ico?v=1.2.1" sizes="16x16 32x32 48x48">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=1.2.1">
 <link rel="manifest" href="manifest.webmanifest?v=1.2.1">
 <style>
+  /* Theme variables (v1.2.34): dark is the original palette;
+     html[data-theme="light"] (set by the sunrise/sunset script
+     in <head>) swaps in the light one. Accent gradient stays. */
+  :root { color-scheme: dark;
+    --bg:#14101f; --text:#f2eefc; --muted:#b9aede; --faint:#8d81b8;
+    --surface:#1e1833; --border:#372d57; --row-border:#241d40;
+    --playing:#251b47; --heart:#5d5190; --ctl:#d9d2f5;
+    --player-bg:rgba(24,18,44,.97); --pill-bg:rgba(44,33,84,.96);
+    --pill-text:#fff; --track:#2c2154;
+    --bar-shadow:rgba(20,16,31,.85); --thumb-a:#372d57; }
+  html[data-theme="light"] { color-scheme: light;
+    --bg:#f6f2ff; --text:#21173f; --muted:#5d5190; --faint:#7a6da8;
+    --surface:#ffffff; --border:#d9cdf2; --row-border:#e4dbf7;
+    --playing:#e9defc; --heart:#b3a6d9; --ctl:#4a3a7a;
+    --player-bg:rgba(255,255,255,.96); --pill-bg:rgba(255,255,255,.97);
+    --pill-text:#21173f; --track:#e0d4f7;
+    --bar-shadow:rgba(90,63,174,.18); --thumb-a:#cbbcf0; }
+
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin:0; padding:0; background:#14101f; color:#f2eefc;
+  html, body { margin:0; padding:0; background:var(--bg); color:var(--text);
     font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
   body { padding-bottom: 214px; }
   header { padding: calc(env(safe-area-inset-top, 0px) + 14px) 16px 2px;
@@ -30,10 +113,10 @@
   #logoHome:focus-visible { outline:2px solid #ff5da2;
     outline-offset:2px; }
   @media (hover:hover) {
-    #logoHome:hover { color:#fff;
+    #logoHome:hover { color:var(--text);
       text-shadow:0 0 18px rgba(255,93,162,.55); }
   }
-  .sub { color:#b9aede; font-size:13px; margin-top:2px; min-height:16px;
+  .sub { color:var(--muted); font-size:13px; margin-top:2px; min-height:16px;
     text-align:center; }
   /* Compact embedded header (v1.2.8): inside the Service Launcher the
      floating Awake/X row sits at top: safe-area + 10px, 52px tall,
@@ -53,11 +136,11 @@
      with a solid background so songs scroll under it cleanly. */
   .bar { display:flex; gap:8px; padding:6px 16px 10px;
     position:sticky; top:env(safe-area-inset-top, 0px); z-index:20;
-    background:#14101f; box-shadow:0 10px 18px rgba(20,16,31,.85); }
+    background:var(--bg); box-shadow:0 10px 18px var(--bar-shadow); }
   html.embedded .bar { top:calc(env(safe-area-inset-top, 0px) + 66px); }
   input[type=search] { flex:1; min-width:0; font-size:16px; padding:12px 14px;
-    border-radius:14px; border:1px solid #372d57; background:#1e1833;
-    color:#f2eefc; outline:none; }
+    border-radius:14px; border:1px solid var(--border); background:var(--surface);
+    color:var(--text); outline:none; }
   button { font:inherit; cursor:pointer; }
   /* Folder picker (v1.2.7): replaces the top Shuffle button and the
      horizontally-scrolling folder chips, which hid most shelves
@@ -75,8 +158,8 @@
     background-repeat:no-repeat; background-position:right 14px center, 0 0; }
   #list { padding: 2px 8px; }
   .row { display:flex; align-items:center; gap:12px; width:100%; text-align:left;
-    padding:10px 10px; border:0; border-bottom:1px solid #241d40; background:none; color:inherit; }
-  .row.playing { background:#251b47; border-radius:14px; }
+    padding:10px 10px; border:0; border-bottom:1px solid var(--row-border); background:none; color:inherit; }
+  .row.playing { background:var(--playing); border-radius:14px; }
   /* Desktop affordance (v1.2.27, Andrew Dec 16, 2026): song rows
      are divs, so the button{cursor:pointer} rule never reached
      them and hovering a listing on his Mac kept the plain arrow.
@@ -84,42 +167,42 @@
      with a hover wash on devices that actually hover. */
   .row, .row * { cursor:pointer; }
   @media (hover:hover) {
-    .row:hover { background:#1e1833; border-radius:14px; }
-    .row.playing:hover { background:#251b47; }
+    .row:hover { background:var(--surface); border-radius:14px; }
+    .row.playing:hover { background:var(--playing); }
   }
   .thumb { width:46px; height:46px; border-radius:10px; flex:0 0 46px; object-fit:cover;
-    background:linear-gradient(135deg,#372d57,#5a3fae); display:flex; align-items:center;
+    background:linear-gradient(135deg,var(--thumb-a),#5a3fae); display:flex; align-items:center;
     justify-content:center; font-size:20px; overflow:hidden; }
   .thumb img { width:100%; height:100%; object-fit:cover; }
   .meta { flex:1; min-width:0; }
   .title { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .artist { color:#b9aede; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .dur { color:#8d81b8; font-size:12px; }
-  .heart { background:none; border:0; font-size:19px; padding:8px; color:#5d5190; }
+  .artist { color:var(--muted); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dur { color:var(--faint); font-size:12px; }
+  .heart { background:none; border:0; font-size:19px; padding:8px; color:var(--heart); }
   .heart.on { color:#ff5da2; }
   #more { display:block; margin:14px auto; padding:12px 22px; border-radius:999px;
-    border:1px solid #372d57; background:#1e1833; color:#f2eefc; }
+    border:1px solid var(--border); background:var(--surface); color:var(--text); }
   /* display:block above would override the hidden attribute (UA display:none),
      leaving "Load more (2 of 2)" on screen with nothing left to load. */
   #more[hidden] { display:none; }
-  .empty { text-align:center; color:#b9aede; padding:36px 20px; }
-  .fuzzyNote { text-align:center; color:#b9aede; font-size:13px;
+  .empty { text-align:center; color:var(--muted); padding:36px 20px; }
+  .fuzzyNote { text-align:center; color:var(--muted); font-size:13px;
     padding:10px 20px 2px; }
-  #player { position:fixed; left:0; right:0; bottom:0; background:rgba(24,18,44,.97);
-    border-top:1px solid #372d57; padding:10px 16px calc(10px + env(safe-area-inset-bottom));
+  #player { position:fixed; left:0; right:0; bottom:0; background:var(--player-bg);
+    border-top:1px solid var(--border); padding:10px 16px calc(10px + env(safe-area-inset-bottom));
     backdrop-filter: blur(12px); }
   #now { display:flex; align-items:center; gap:12px; }
   #nowArt { width:52px; height:52px; border-radius:11px; object-fit:cover;
-    background:linear-gradient(135deg,#372d57,#5a3fae); }
+    background:linear-gradient(135deg,var(--thumb-a),#5a3fae); }
   #nowMeta { flex:1; min-width:0; }
   #nowTitle { font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #nowArtist { color:#b9aede; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #nowArtist { color:var(--muted); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   /* Queue source line (v1.2.13): says what list playback is walking
      (search results / folder / Favorites) and where in it, so
      autoplay never feels like it came from nowhere. */
-  #nowQueue { color:#8d81b8; font-size:11px; margin-top:1px; min-height:14px;
+  #nowQueue { color:var(--faint); font-size:11px; margin-top:1px; min-height:14px;
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #seekRow { display:flex; align-items:center; gap:10px; margin-top:8px; font-size:12px; color:#b9aede; }
+  #seekRow { display:flex; align-items:center; gap:10px; margin-top:8px; font-size:12px; color:var(--muted); }
   #seek { flex:1; accent-color:#ff5da2; }
   #controls { display:flex; align-items:center; justify-content:center; gap:14px; margin-top:6px; }
   /* Control feedback (v1.2.9, Andrew Dec 15): an active toggle
@@ -128,7 +211,7 @@
      gradient under the finger while pressed, gone on release.
      .pressed is set from JS touch/pointer events because iOS Safari
      :active alone is unreliable; :active stays for mouse/desktop. */
-  .ctl { background:none; border:0; color:#d9d2f5; font-size:20px; padding:10px 12px;
+  .ctl { background:none; border:0; color:var(--ctl); font-size:20px; padding:10px 12px;
     border-radius:999px; min-width:48px; min-height:48px;
     touch-action:manipulation; user-select:none; -webkit-user-select:none;
     transition:background .18s ease, color .18s ease, transform .12s ease,
@@ -145,7 +228,7 @@
   #playBtn:active, #playBtn.pressed { transform:scale(.92);
     filter:brightness(1.3) saturate(1.2);
     box-shadow:0 4px 22px rgba(255,93,162,.75); }
-  #sleep { background:#1e1833; color:#d9d2f5; border:1px solid #372d57; border-radius:10px;
+  #sleep { background:var(--surface); color:var(--ctl); border:1px solid var(--border); border-radius:10px;
     padding:7px; font-size:12px; }
   /* Toast (v1.2.9): fades AND rises in, fades AND settles out over
      .45s each way (Andrew: the old .25s blink "doesn't fade out or
@@ -155,7 +238,7 @@
   #toast { position:fixed; left:50%; z-index:60;
     bottom:calc(234px + env(safe-area-inset-bottom));
     transform:translate(-50%,12px) scale(.96);
-    background:rgba(44,33,84,.96); color:#fff; padding:12px 22px;
+    background:var(--pill-bg); color:var(--pill-text); padding:12px 22px;
     border:1px solid rgba(255,93,162,.55); border-radius:999px;
     font-size:16px; font-weight:700; letter-spacing:.2px;
     box-shadow:0 10px 30px rgba(0,0,0,.5);
@@ -174,7 +257,7 @@
   #nextLoad { position:fixed; left:50%; z-index:59;
     bottom:calc(234px + env(safe-area-inset-bottom));
     transform:translate(-50%,12px) scale(.96);
-    background:rgba(44,33,84,.96); color:#fff; padding:10px 18px 12px;
+    background:var(--pill-bg); color:var(--pill-text); padding:10px 18px 12px;
     border:1px solid rgba(255,93,162,.55); border-radius:18px;
     box-shadow:0 10px 30px rgba(0,0,0,.5); width:min(86vw,340px);
     opacity:0; visibility:hidden; pointer-events:none;
@@ -194,15 +277,15 @@
   #nextLoadTitle { min-width:0; white-space:nowrap;
     overflow:hidden; text-overflow:ellipsis; }
   #nextLoadPct { flex:0 0 auto; font-variant-numeric:tabular-nums; }
-  #nextLoadBarWrap { height:7px; border-radius:99px; background:#2c2154;
+  #nextLoadBarWrap { height:7px; border-radius:99px; background:var(--track);
     margin-top:8px; overflow:hidden; }
   #nextLoadBar { height:100%; width:0%; border-radius:99px;
     background:linear-gradient(90deg,#7c4dff,#ff5da2);
     transition:width .15s linear; }
-  #loading { position:fixed; inset:0; background:#14101f; z-index:50; display:flex;
+  #loading { position:fixed; inset:0; background:var(--bg); z-index:50; display:flex;
     flex-direction:column; align-items:center; justify-content:center; gap:14px; }
   #loading .pct { font-size:44px; font-weight:800; }
-  #loadBarWrap { width:70vw; max-width:340px; height:8px; border-radius:99px; background:#2c2154; }
+  #loadBarWrap { width:70vw; max-width:340px; height:8px; border-radius:99px; background:var(--track); }
   #loadBar { height:100%; width:0%; border-radius:99px; background:linear-gradient(90deg,#7c4dff,#ff5da2); }
 </style>
 </head>
