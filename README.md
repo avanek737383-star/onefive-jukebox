@@ -518,3 +518,5 @@ Andrew's personal library, for Andrew's devices only.
   Wii Sports, and a pattern (Wii Sports, not Resort/Switch
   Sports) stages the same cover for the full OST AGY is merging,
   whatever that file ends up named. Audio file untouched.
+- VGM art fetch fix (v1.2.51): Lensko title split also cuts
+  on the fullwidth separator, so Let's Go refetches its cover.

@@ -1110,7 +1110,7 @@ def fetch_vgm_art(track):
         return b""
     url = ""
     if key.startswith("lensko-"):
-        title = re.split(r"\s*[\|\[]", track.get("title", ""))[0].strip()
+        title = re.split(r"\s*[\|\uff5c\[]", track.get("title", ""))[0].strip()
         url = choose_artwork(
             _itunes_search(f"Lensko {title}", "song"),
             "Lensko", title=title)
