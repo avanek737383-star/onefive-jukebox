@@ -626,3 +626,13 @@ Andrew's personal library, for Andrew's devices only.
   VGM NF & EDM both wear it, beating the fetched VGM
   sleeve; Mario Kart 8 and Mario Kart Wii keep their own
   covers. Presentation-side; audio files untouched.
+
+- Nintendo mixes cover art (v1.2.65): the four "Nintendo
+  music for/to..." mood mixes in VGM - Full all wore one
+  identical fetched sleeve, so Andrew picked something fun
+  (Dec 16, 2026) -- swim-trunks Mario, Tiara, and a Power
+  Moon from Odyssey, center-cropped square into the curated
+  covers/ map, keyed by exact filename to the four mixes
+  only. Wii Music Collection and the Float Away mixes keep
+  their own sleeves. Presentation-side; audio files
+  untouched.

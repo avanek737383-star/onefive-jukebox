@@ -1573,6 +1573,31 @@ class JukeboxTest(unittest.TestCase):
                          "curated" + server.CURATED_ART_VERSION)
         self.assertFalse((server.curated_art_path(bf) or "")
                          .endswith("super-mario-3d-world.jpg"))
+        # Nintendo mood mixes (Andrew, Dec 16, 2026): his fun
+        # swim-trunks Mario pick covers the four mixes that
+        # shared one fetched sleeve; Wii Music / Float Away
+        # mixes do not wear it.
+        for fname in (
+                "Nintendo music for when being alone finally "
+                "feels peaceful.mp3",
+                "Nintendo music to help you feel less "
+                "overwhelmed.mp3",
+                "Nintendo music to Slow Down to.mp3",
+                "Nostalgic Nintendo music for a cozy morning.mp3"):
+            mix = {"id": "mix", "title": fname, "artist": "Nintendo",
+                   "art": False, "filename": fname}
+            mixpath = server.curated_art_path(mix)
+            self.assertTrue(mixpath and os.path.isfile(mixpath), fname)
+            self.assertTrue(
+                mixpath.endswith("nintendo-mixes.jpg"), fname)
+            self.assertEqual(server.public_track(mix)["art_v"],
+                             "curated" + server.CURATED_ART_VERSION)
+        for fname in ("Wii Music Collection.mp3",
+                      "Super Mario Music to Float Away To (Video).mp3",
+                      "Super Mario Galaxy Music to float away to.mp3"):
+            self.assertFalse((server.curated_art_path(
+                {"filename": fname}) or "")
+                .endswith("nintendo-mixes.jpg"), fname)
         other = {"id": "w2", "title": "Hero", "artist": "Skillet",
                  "filename": "01 Hero.m4a", "art": False}
         self.assertIsNone(server.curated_art_path(other))

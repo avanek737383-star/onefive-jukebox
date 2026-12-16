@@ -430,6 +430,20 @@ CURATED_ART_OVERRIDES = {
     # VGM sleeve. File untouched.
     "Super Mario 3D World OST.mp3":
         "super-mario-3d-world.jpg",
+    # Nintendo mood mixes (Andrew, Dec 16, 2026): the four
+    # "Nintendo music for/to..." mixes in VGM - Full all wore
+    # one identical fetched sleeve, so Andrew picked something
+    # fun -- swim-trunks Mario, Tiara, and a Power Moon from
+    # Odyssey, center-cropped square. Keyed by exact filename
+    # to the four mixes only; Wii Music Collection and the
+    # Float Away mixes keep their own sleeves. Files untouched.
+    "Nintendo music for when being alone finally feels "
+    "peaceful.mp3": "nintendo-mixes.jpg",
+    "Nintendo music to help you feel less overwhelmed.mp3":
+        "nintendo-mixes.jpg",
+    "Nintendo music to Slow Down to.mp3": "nintendo-mixes.jpg",
+    "Nostalgic Nintendo music for a cozy morning.mp3":
+        "nintendo-mixes.jpg",
 }
 # Pattern-keyed curated covers, for soundtracks Andrew supplied
 # art for before the audio landed (Go Vacation box art, Dec 16,
@@ -495,7 +509,7 @@ CURATED_ART_PATTERNS = [
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "21"
+CURATED_ART_VERSION = "22"
 
 
 def curated_art_path(track):
