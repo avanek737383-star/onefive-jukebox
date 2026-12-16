@@ -447,7 +447,12 @@ def scan_library():
             full = os.path.join(dirpath, name)
             rel = os.path.relpath(full, ROOT)
             parts = rel.split(os.sep)
-            folder = parts[0] if len(parts) > 1 else "Loose files"
+            # Root-level files get a virtual shelf. Andrew named
+            # it "Zextra Misc" (Dec 16, 2026) once the white-noise
+            # track was all that was left loose, so it files at
+            # the bottom of the A-Z folder dropdown. Track ids
+            # hash the root rel path, so favorites survive.
+            folder = parts[0] if len(parts) > 1 else "Zextra Misc"
             try:
                 st = os.stat(full)
             except OSError:

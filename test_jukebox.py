@@ -50,7 +50,14 @@ class JukeboxTest(unittest.TestCase):
     def test_scan_excludes_quarantine(self):
         self.assertEqual(len(server.TRACKS), 2)
         self.assertIn("Workout Music", server.FOLDERS)
-        self.assertIn("Loose files", server.FOLDERS)
+        # Root-level files file under the virtual "Zextra Misc"
+        # shelf (Andrew, Dec 16, 2026) so it sorts last in the
+        # folder dropdown; the old "Loose files" name is gone.
+        self.assertIn("Zextra Misc", server.FOLDERS)
+        self.assertNotIn("Loose files", server.FOLDERS)
+        loose = [t for t in server.TRACKS.values()
+                 if t["filename"] == "Loose Tune.m4a"]
+        self.assertEqual([t["folder"] for t in loose], ["Zextra Misc"])
 
     def test_track_id_survives_vgm_shelf_rename(self):
         # "VGM Not Full & EDM" -> "VGM NF & EDM" (Dec 15, 2026, so

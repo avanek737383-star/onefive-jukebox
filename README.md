@@ -335,3 +335,11 @@ Andrew's personal library, for Andrew's devices only.
   both kept. Track ids hash the old folder names (and the old
   loose path), so Favorites, recent, and the index cache
   survive; Study display overrides re-keyed to the new name.
+- Zextra Misc (v1.2.30): with "Awake and Alive" filed into
+  PVIII - C, the 24-hour white-noise track was the only file
+  left at the library root, so Andrew renamed its virtual
+  shelf from "Loose files" to "Zextra Misc" (Dec 16, 2026) --
+  a fun sort-forcing name that files it at the bottom of the
+  A-Z folder dropdown instead of mid-list. Display name only:
+  the file stays at the root and its track id (hashed from the
+  root path) is unchanged, so favorites/recent survive.
