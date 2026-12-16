@@ -323,6 +323,38 @@ DISPLAY_OVERRIDES = {
          "artist": "Nintendo",
          "album": "Super Smash Bros. Brawl",
          "album_artist": "Nintendo"},
+    # Five giant OSTs AGY merged from playlists and shelved in
+    # VGM - Full (Andrew, Dec 16, 2026): the merged files carry
+    # no tags, so display them like their VGM - Full siblings
+    # instead of raw filenames with no artist. Their covers are
+    # Andrew-supplied box art in CURATED_ART_PATTERNS below.
+    # Breath of the Wild / Tears of the Kingdom are missing
+    # their Nintendo-blocked tracks (11 / 5); Smash Ultimate
+    # stayed unmerged in Downloads pending its bot-gated 35.
+    ("VGM - Full",
+     "The Legend of Zelda - Breath of the Wild Soundtrack.opus"):
+        {"title": "The Legend of Zelda: Breath of the Wild OST",
+         "artist": "Nintendo",
+         "album": "The Legend of Zelda: Breath of the Wild",
+         "album_artist": "Nintendo"},
+    ("VGM - Full",
+     "The Legend of Zelda - Tears of the Kingdom Soundtrack.opus"):
+        {"title": "The Legend of Zelda: Tears of the Kingdom OST",
+         "artist": "Nintendo",
+         "album": "The Legend of Zelda: Tears of the Kingdom",
+         "album_artist": "Nintendo"},
+    ("VGM - Full", "Go Vacation VGM Soundtrack.opus"):
+        {"title": "Go Vacation OST",
+         "artist": "Bandai Namco", "album": "Go Vacation",
+         "album_artist": "Bandai Namco"},
+    ("VGM - Full", "Wii Sports Music.opus"):
+        {"title": "Wii Sports OST",
+         "artist": "Nintendo", "album": "Wii Sports",
+         "album_artist": "Nintendo"},
+    ("VGM - Full", "Punch Out!! - Soundtracks.flac"):
+        {"title": "Punch-Out!! OST",
+         "artist": "Nintendo", "album": "Punch-Out!!",
+         "album_artist": "Nintendo"},
 }
 
 

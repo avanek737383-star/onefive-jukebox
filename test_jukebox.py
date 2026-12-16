@@ -1370,6 +1370,34 @@ class JukeboxTest(unittest.TestCase):
             "filename": "X02 - Smash Bros Brawl - Menu 01.mp3",
             "title": "Smash Bros Brawl - Menu 01",
             "album": "Super Smash Bros. Brawl"}))
+        # Five AGY-merged giant OSTs shelved Dec 16, 2026:
+        # untagged merged files display with proper title /
+        # artist / album and wear Andrew-supplied box art via
+        # the pattern map. Wii Sports must not pull Resort in.
+        for filename, title, cover in (
+                ("The Legend of Zelda - Breath of the Wild "
+                 "Soundtrack.opus",
+                 "The Legend of Zelda: Breath of the Wild OST",
+                 "breath-of-the-wild.jpg"),
+                ("The Legend of Zelda - Tears of the Kingdom "
+                 "Soundtrack.opus",
+                 "The Legend of Zelda: Tears of the Kingdom OST",
+                 "tears-of-the-kingdom.jpg"),
+                ("Go Vacation VGM Soundtrack.opus",
+                 "Go Vacation OST", "go-vacation.jpg"),
+                ("Wii Sports Music.opus",
+                 "Wii Sports OST", "wii-sports.jpg"),
+                ("Punch Out!! - Soundtracks.flac",
+                 "Punch-Out!! OST", "punch-out.jpg")):
+            override = server.DISPLAY_OVERRIDES[
+                ("VGM - Full", filename)]
+            self.assertEqual(override["title"], title)
+            track = {"id": "ost", "title": title,
+                     "album": override["album"],
+                     "filename": filename, "art": False}
+            path = server.curated_art_path(track)
+            self.assertTrue(path and os.path.isfile(path), filename)
+            self.assertTrue(path.endswith(cover), filename)
         # Mario Kart 8 Deluxe cover (Andrew, Dec 16, 2026):
         # pattern-keyed, so the merged OST and the single MK8
         # tracks wear his box art; Mario Kart 7 / Wii do not.

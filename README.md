@@ -643,3 +643,15 @@ Andrew's personal library, for Andrew's devices only.
   to the giant VGM - Full OST, beating the fetched VGM sleeve.
   The Sonic Adventure / CD / Heroes singles keep their own art.
   Presentation-side; audio file untouched.
+
+- Five AGY-merged giant OSTs shelved (v1.2.67): Breath of
+  the Wild (123/134 tracks, 4h44m), Tears of the Kingdom
+  (210/215, 10h39m), Go Vacation (63/63, 2h42m), Wii Sports
+  (50/50, 34m), and Punch-Out!! (60/60, 1h52m FLAC) landed
+  in VGM - Full wearing Andrew-supplied box art. The merged
+  files carry no tags, so display overrides name them like
+  their VGM - Full siblings. The Zelda pair is missing its
+  Nintendo-blocked tracks (11 / 5, listed in
+  missing_tracks.txt); Smash Ultimate stayed unmerged in
+  Downloads at 346/381 pending its bot-gated 35, per
+  Andrew's call not to merge an incomplete cut.
