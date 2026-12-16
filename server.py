@@ -75,6 +75,23 @@ GENERIC_ARTIST_RE = re.compile(
 GENERIC_ALBUM_RE = re.compile(
     r"^(non)?studymusic(notai|ai)?\d*$", re.IGNORECASE)
 
+# The two stamped playlist covers themselves, by SHA-256 of the
+# embedded image bytes (audited Dec 15, 2026 across every generic
+# track without real art): the eagle/flag cover stamped on 320
+# tracks -- 319 of them on the Study shelf, where Andrew's
+# screenshot showed a wall of eagles -- and the grandparents-shelf
+# flag cover on 23. Suppressing by image hash, not by playlist
+# label, keeps genuine embedded covers on generic-labelled tracks
+# (Beans and Brainwaves / Refill My Focus on Study, four Suno
+# tracks on Non Study Music - AI) while the stamped covers are
+# never served anywhere, Study included.
+STAMPED_ART_HASHES = {
+    # Eagle/flag playlist cover (108,528 bytes).
+    "e6a768473d6e954a56ef186a2e013a0813f001604656eb850fbd7b0fea49fef7",
+    # Grandparents-shelf flag cover (97,854 bytes).
+    "194aa9a5fe8071290b2c0494129aff130c632a5767368aa5faf66458e884acba",
+}
+
 # The grandparents shelf (Z2. GGP - Songz) is the same stamp pattern
 # with one twist: 121 of its 180 tracks carry artist "GaGP" and the
 # same flag cover, and unlike Christmas/Study the true artist did
@@ -125,7 +142,12 @@ NON_ARTISTS = {"various artists", "various", "unknown artist", "[unknown]"}
 # the stamped eagle cover while their Forest siblings got the real
 # cover by exact title. Naming the album re-keys the lookup to
 # artist+album, which matches. Track numbers/titles/durations are
-# Forest tracks 1/10/11/12.
+# Forest tracks 1/10/11/12. The two James Horner entries at the
+# end (Dec 15, 2026 Study eagle sweep) are Back to Titanic
+# tracks 3/10 (durations match); naming the album re-keys the
+# art lookup from song title (no match: iTunes lists the album
+# as "Back to Titanic (More Music from the Motion Picture)")
+# to artist+album.
 DISPLAY_OVERRIDES = {
     ("PVII - S", "01 Beach Boys (feat. Mike Love & Bru.mp3"):
         {"artist": "LOCASH", "album": "", "generic_artist": True},
@@ -159,6 +181,12 @@ DISPLAY_OVERRIDES = {
      "12 The Snowman's Music Box Dance.m4a"):
         {"album": "Forest", "album_artist": "George Winston",
          "generic_artist": True},
+    ("00. Study Music XII.VIII", "03 Alexander's Ragtime Band.m4a"):
+        {"album": "Back to Titanic", "album_artist": "James Horner",
+         "generic_artist": True},
+    ("00. Study Music XII.VIII", "10 Shore Never Reached.m4a"):
+        {"title": "A Shore Never Reached", "album": "Back to Titanic",
+         "album_artist": "James Horner", "generic_artist": True},
 }
 
 
@@ -234,8 +262,10 @@ def norm_album(text):
 def norm_album_relaxed(text):
     """Album key ignoring edition dressing, for a second-pass
     artwork match after the exact pass fails ("Merry Christmas
-    (Deluxe Anniversary Edition)" ~ "Merry Christmas")."""
-    norm = norm_album(text)
+    (Deluxe Anniversary Edition)" ~ "Merry Christmas", and
+    "Back to Titanic (More Music from the Motion Picture)" ~
+    "Back to Titanic")."""
+    norm = norm_album(re.sub(r"\([^)]*\)", " ", text or ""))
     norm = re.sub(r"\b(deluxe|expanded|anniversary|remaster(ed)?|"
                   r"special|edition|version)\b", " ", norm)
     return re.sub(r"\s+", " ", norm).strip()
@@ -321,7 +351,8 @@ def scan_library():
                 "title": title, "artist": artist, "album": "",
                 "album_artist": "", "generic_artist": False,
                 "genre": folder, "duration": None, "art": False,
-                "embedded_art": False, "art_from": "",
+                "embedded_art": False, "stamped_art": False,
+                "art_from": "",
                 "indexed": False,
             }
             folders[folder] = folders.get(folder, 0) + 1
@@ -377,6 +408,22 @@ def _all(tags, keys):
     return ""
 
 
+def _embedded_art_data(audio):
+    """Embedded cover bytes from a mutagen file, or b""."""
+    if audio is None:
+        return b""
+    if getattr(audio, "pictures", None):
+        return audio.pictures[0].data or b""
+    tags = getattr(audio, "tags", None)
+    if tags:
+        for key, val in tags.items():
+            if key.startswith("APIC"):
+                return val.data or b""
+            if key == "covr" and val:
+                return bytes(val[0])
+    return b""
+
+
 def read_tags(track):
     """Return metadata dict for one file (best effort, never raises)."""
     meta = {}
@@ -428,15 +475,14 @@ def read_tags(track):
         genre = _first(tags, ["TCON", "\xa9gen", "genre", "GENRE"])
         if genre:
             meta["tag_genre"] = genre
-        # Cover art presence
-        try:
-            keys = list(tags.keys())
-        except Exception:
-            keys = []
-        if any(k.startswith("APIC") or k == "covr" for k in keys):
-            meta["art"] = True
-    if getattr(audio, "pictures", None):
+    # Cover art presence, and whether it is one of the stamped
+    # playlist covers (hash-matched, so genuine covers on
+    # generic-labelled tracks survive).
+    art_data = _embedded_art_data(audio)
+    if art_data:
         meta["art"] = True
+        if hashlib.sha256(art_data).hexdigest() in STAMPED_ART_HASHES:
+            meta["stamped_art"] = True
     # A leading track number baked into the title tag ("03 You
     # Really Got Me", "07 - Wearing White") is not part of the
     # song name; real numeric titles ("21 Guns", "15 Minutes")
@@ -448,7 +494,7 @@ def read_tags(track):
         (track.get("folder", ""), track.get("filename", "")))
     if override:
         meta.update(override)
-    meta["v"] = 3
+    meta["v"] = 4
     return {k: v for k, v in meta.items() if v not in ("", None, False)}
 
 
@@ -463,7 +509,12 @@ def cache_usable(cached, track):
     # the entry predates its resolver; re-read those files. Resolved
     # entries cache the real artist, so they stay usable.
     if (track.get("folder", ""), track.get("filename", "")) \
-            in DISPLAY_OVERRIDES and meta.get("v", 0) < 3:
+            in DISPLAY_OVERRIDES and meta.get("v", 0) < 4:
+        return False
+    # v4 added stamped-art hash detection; generic-labelled tracks
+    # cached before it must re-read so the eagle/flag covers are
+    # recognised (and genuine covers on those tracks kept).
+    if meta.get("generic_artist") and meta.get("v", 0) < 4:
         return False
     return not is_generic_artist(meta.get("artist", ""))
 
@@ -495,17 +546,18 @@ def apply_borrowed_art(tracks):
     library often has it). Files are never touched. Returns count."""
     donors = {}
     for t in tracks:
-        if t.get("embedded_art") and not t.get("generic_artist") \
+        if t.get("embedded_art") and not t.get("stamped_art") \
                 and t.get("artist") and t.get("album"):
             key = (norm_text(primary_artist(t["artist"])),
                    norm_album(t["album"]))
             donors.setdefault(key, t["id"])
     borrowed = 0
     for t in tracks:
-        # Recipients: no art at all, or stamped generic art whose
-        # real artist+album resolved (donors are never generic, so
-        # stamped eagle/flag art itself is never borrowed).
-        if (t.get("art") and not t.get("generic_artist")) \
+        # Recipients: no art at all, or stamped playlist art whose
+        # real artist+album resolved (donors are never stamped, so
+        # the eagle/flag covers themselves are never borrowed; a
+        # generic-labelled track with a genuine cover keeps it).
+        if (t.get("art") and not t.get("stamped_art")) \
                 or not t.get("artist") or not t.get("album"):
             continue
         donor = donors.get((norm_text(primary_artist(t["artist"])),
@@ -589,17 +641,18 @@ def fetch_album_art(track):
 
 
 def stamped_art_suppressed(track):
-    """Generic-stamped embedded art (eagle/flag) must not show
-    outside the Study shelf, where it is at least the shelf's own
-    cover. Borrowed/fetched real art still shows everywhere."""
-    return bool(track.get("generic_artist")
-                and not (track.get("folder") or "").startswith(
-                    "00. Study"))
+    """Stamped playlist covers (eagle/flag, hash-matched) never
+    show anywhere -- the Study shelf included, after Andrew's
+    Dec 15, 2026 screenshot of a wall of eagles there.
+    Borrowed/fetched real art still shows everywhere, and a
+    genuine embedded cover on a generic-labelled track is not
+    stamped art and keeps showing."""
+    return bool(track.get("stamped_art"))
 
 
 # Negative-cache version: bump when the artwork matcher improves
 # so old misses are retried once instead of waiting out 30 days.
-ART_MISS_VERSION = "2"
+ART_MISS_VERSION = "3"
 
 
 def enrich_art():
@@ -621,7 +674,7 @@ def enrich_art():
     ENRICH_STATE["borrowed"] = apply_borrowed_art(tracks)
     queue = {}   # cache path -> [tracks sharing it]
     for track in tracks:
-        if not track.get("generic_artist") and track.get("art"):
+        if track.get("art") and not track.get("stamped_art"):
             continue
         path = enriched_art_path(track)
         if path:
@@ -710,6 +763,7 @@ def indexer():
                 track["artist"] = ""
             track["generic_artist"] = bool(meta.get("generic_artist"))
             track["embedded_art"] = bool(meta.get("art"))
+            track["stamped_art"] = bool(meta.get("stamped_art"))
             if meta.get("tag_genre"):
                 track["tag_genre"] = meta["tag_genre"]
             if stamped_art_suppressed(track):
@@ -978,11 +1032,15 @@ class Handler(BaseHTTPRequestHandler):
         if track.get("art_from") and track["art_from"] in TRACKS:
             source = TRACKS[track["art_from"]]
         elif stamped_art_suppressed(track):
-            # Never serve the stamped eagle/flag cover outside the
-            # Study shelf; placeholder until real art is fetched.
+            # Never serve a stamped playlist cover, Study shelf
+            # included; placeholder until real art is fetched.
             return self.send_json({"error": "no art"}, 404)
         data, mime = embedded_art(source)
-        if not data:
+        if not data or hashlib.sha256(data).hexdigest() \
+                in STAMPED_ART_HASHES:
+            # Hash check as belt-and-braces: the eagle/flag covers
+            # are never served even if a track's metadata path
+            # missed the stamp.
             return self.send_json({"error": "no art"}, 404)
         self.send_response(200)
         self.send_header("Content-Type", mime)

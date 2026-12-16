@@ -200,6 +200,25 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   typed search instead of filtering the new shelf by the leftover
   query; a pending debounced search is cancelled so it cannot
   stomp the dropdown choice.
+- Study eagle sweep (v1.2.17): Andrew opened the Study shelf
+  (Dec 15, 2026) to a wall of stamped eagle covers -- the old rule
+  suppressed stamped art everywhere except Study, on the theory it
+  was at least that shelf's own cover. Audit: 319 Study tracks were
+  serving the eagle (219 Suno AI, 64 andrewdabeast25, 31 unknown,
+  5 real-artist), while 48 generic Study tracks already had real
+  fetched covers. Suppression is now by image hash: the two
+  stamped covers (eagle, grandparents flag) are never served
+  anywhere, Study included, with a hash check in the art endpoint
+  as belt-and-braces; genuine embedded covers on generic-labelled
+  tracks (Beans and Brainwaves, Refill My Focus, four Non Study
+  Suno tracks) keep showing and may donate borrowed art. Generic
+  tracks re-read tags once (index cache v4) so the stamp is
+  recognised. Two James Horner eagle tracks are Back to Titanic
+  tracks 3/10, so overrides name that album, and the relaxed art
+  matcher now strips parenthetical album subtitles ("Back to
+  Titanic (More Music from the Motion Picture)"); negative-cache
+  misses retry once under it. The rest show the honest placeholder
+  until real art matches. Files untouched.
 - No wake-lock or fullscreen controls of its own — the Service
   Launcher's master Awake toggle covers it, per fleet convention.
 

@@ -138,6 +138,35 @@ class JukeboxTest(unittest.TestCase):
         self.assertEqual(meta["album_artist"], "Pentatonix")
         self.assertTrue(meta["generic_artist"])
 
+    def test_read_tags_stamped_art_hash(self):
+        try:
+            from mutagen.id3 import ID3, TIT2, APIC
+        except ImportError:
+            self.skipTest("mutagen not available")
+        import hashlib
+        eagle = b"fake-eagle-cover-bytes"
+        genuine = b"genuine-cover-bytes"
+        server.STAMPED_ART_HASHES.add(
+            hashlib.sha256(eagle).hexdigest())
+        try:
+            for name, data, stamped in (
+                    ("stamped.mp3", eagle, True),
+                    ("genuine.mp3", genuine, False)):
+                path = os.path.join(self.tmp, name)
+                with open(path, "wb") as fh:
+                    fh.write((b"\xff\xfb\x90\x00" + b"\x00" * 413) * 20)
+                tags = ID3()
+                tags.add(TIT2(encoding=3, text=name))
+                tags.add(APIC(encoding=3, mime="image/jpeg", type=3,
+                              desc="Cover", data=data))
+                tags.save(path)
+                meta = server.read_tags({"path": path})
+                self.assertTrue(meta["art"])
+                self.assertEqual(bool(meta.get("stamped_art")), stamped)
+        finally:
+            server.STAMPED_ART_HASHES.discard(
+                hashlib.sha256(eagle).hexdigest())
+
     def test_cache_usable_v1(self):
         track = {"mtime": 5, "size": 10}
         old_generic = {"mtime": 5, "size": 10,
@@ -145,13 +174,20 @@ class JukeboxTest(unittest.TestCase):
         old_normal = {"mtime": 5, "size": 10,
                       "meta": {"artist": "Pentatonix"}}
         new_generic = {"mtime": 5, "size": 10,
-                       "meta": {"artist": "Pentatonix", "v": 2}}
+                       "meta": {"artist": "Pentatonix",
+                                "generic_artist": True, "v": 4}}
+        # Generic-labelled entries cached before v4 lack stamped-art
+        # hash detection and must re-read.
+        pre_v4_generic = {"mtime": 5, "size": 10,
+                          "meta": {"artist": "Pentatonix",
+                                   "generic_artist": True, "v": 3}}
         self.assertFalse(server.cache_usable(old_generic, track))
         old_study = {"mtime": 5, "size": 10,
                      "meta": {"artist": "StudyMusic3"}}
         self.assertFalse(server.cache_usable(old_study, track))
         self.assertTrue(server.cache_usable(old_normal, track))
         self.assertTrue(server.cache_usable(new_generic, track))
+        self.assertFalse(server.cache_usable(pre_v4_generic, track))
         gagp_cached = {"mtime": 5, "size": 10,
                        "meta": {"artist": "GaGP", "v": 2}}
         self.assertFalse(server.cache_usable(gagp_cached, track))
@@ -177,6 +213,16 @@ class JukeboxTest(unittest.TestCase):
         self.assertEqual(
             server.choose_artwork(results, "Someone Else",
                                   album="Merry Christmas"), "")
+        # Parenthetical album subtitles relax away in pass two
+        # (Back to Titanic, Study eagle sweep Dec 15, 2026).
+        titanic = [{"artistName": "James Horner",
+                    "collectionName": "Back to Titanic (More Music "
+                                      "from the Motion Picture)",
+                    "artworkUrl100": "https://t/100x100bb.jpg"}]
+        self.assertEqual(
+            server.choose_artwork(titanic, "James Horner",
+                                  album="Back to Titanic"),
+            "https://t/600x600bb.jpg")
         ep = [{"artistName": "Kutless",
                "collectionName": "This Is Christmas - EP",
                "artworkUrl100": "https://z/100x100bb.jpg"}]
@@ -195,7 +241,8 @@ class JukeboxTest(unittest.TestCase):
              "art": False, "embedded_art": False,
              "generic_artist": False},
             {"id": "d", "artist": "Pentatonix", "album": "PTXmas",
-             "art": True, "embedded_art": True, "generic_artist": True},
+             "art": True, "embedded_art": True, "generic_artist": True,
+             "stamped_art": True},
             {"id": "e", "artist": "Pentatonix", "album": "PTXmas",
              "art": False, "embedded_art": False,
              "generic_artist": False},
@@ -208,8 +255,22 @@ class JukeboxTest(unittest.TestCase):
         # borrow the sibling's real cover.
         tracks.append(
             {"id": "f", "artist": "Taylor Swift", "album": "Red",
-             "art": True, "embedded_art": True, "generic_artist": True})
-        self.assertEqual(server.apply_borrowed_art(tracks), 2)
+             "art": True, "embedded_art": True, "generic_artist": True,
+             "stamped_art": True})
+        # g is generic-labelled but its embedded cover is genuine
+        # (not hash-matched stamped art): it keeps its own cover
+        # and may donate it, unlike d/f.
+        tracks.append(
+            {"id": "g", "artist": "Suno AI", "album": "Sessions",
+             "art": True, "embedded_art": True, "generic_artist": True,
+             "stamped_art": False})
+        tracks.append(
+            {"id": "h", "artist": "Suno AI", "album": "Sessions",
+             "art": False, "embedded_art": False,
+             "generic_artist": True, "stamped_art": True})
+        self.assertEqual(server.apply_borrowed_art(tracks), 3)
+        self.assertNotIn("art_from", tracks[6])
+        self.assertEqual(tracks[7]["art_from"], "g")
         self.assertTrue(tracks[1]["art"])
         self.assertEqual(tracks[1]["art_from"], "a")
         self.assertFalse(tracks[2]["art"])
@@ -273,14 +334,29 @@ class JukeboxTest(unittest.TestCase):
                  "album_artist": override["album_artist"],
                  "album": override["album"], "title": name}))
         self.assertEqual(len(forest_paths), 1)
-        # Stamped art suppressed outside the Study shelf only.
+        # Stamped covers (hash-matched) are suppressed everywhere,
+        # Study shelf included (Dec 15, 2026 eagle-wall sweep);
+        # a generic-labelled track with a genuine cover is not.
         self.assertTrue(server.stamped_art_suppressed(
-            {"generic_artist": True, "folder": "PVII - S"}))
-        self.assertFalse(server.stamped_art_suppressed(
-            {"generic_artist": True,
+            {"stamped_art": True, "folder": "PVII - S"}))
+        self.assertTrue(server.stamped_art_suppressed(
+            {"stamped_art": True,
              "folder": "00. Study Music XII.VIII"}))
         self.assertFalse(server.stamped_art_suppressed(
-            {"generic_artist": False, "folder": "PVII - S"}))
+            {"generic_artist": True, "stamped_art": False,
+             "folder": "00. Study Music XII.VIII"}))
+        # Horner Back to Titanic overrides share one art cache key.
+        horner_paths = set()
+        for name in ("03 Alexander's Ragtime Band.m4a",
+                     "10 Shore Never Reached.m4a"):
+            override = server.DISPLAY_OVERRIDES[
+                ("00. Study Music XII.VIII", name)]
+            self.assertEqual(override["album"], "Back to Titanic")
+            horner_paths.add(server.enriched_art_path(
+                {"artist": "James Horner",
+                 "album_artist": override["album_artist"],
+                 "album": override["album"], "title": name}))
+        self.assertEqual(len(horner_paths), 1)
         # Public payload never leaks the label.
         out = server.public_track(
             {"artist": "NonStudyMusicNotAI", "album": "NonStudyMusic",
