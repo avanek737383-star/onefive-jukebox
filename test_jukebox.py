@@ -25,6 +25,16 @@ class JukeboxTest(unittest.TestCase):
             fh.write(b"\x00" * 500)
         with open(os.path.join(cls.tmp, "Quarantine 2", "Broken.mp3"), "wb") as fh:
             fh.write(b"\x00" * 100)
+        # macOS AppleDouble sidecar + dot-directory: never tracks
+        # (a "._Go Vacation..." sidecar scanned as a phantom
+        # track Dec 16, 2026).
+        with open(os.path.join(
+                cls.tmp, "Workout Music",
+                "._Test Artist - Test Song.mp3"), "wb") as fh:
+            fh.write(b"\x00" * 4096)
+        os.makedirs(os.path.join(cls.tmp, ".hidden"))
+        with open(os.path.join(cls.tmp, ".hidden", "Ghost.mp3"), "wb") as fh:
+            fh.write(b"\x00" * 100)
         server.ROOT = cls.tmp
         server.CACHE_PATH = os.path.join(cls.tmp, "cache.json")
         server.TRACKS, server.FOLDERS = server.scan_library()

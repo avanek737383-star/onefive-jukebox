@@ -655,3 +655,8 @@ Andrew's personal library, for Andrew's devices only.
   missing_tracks.txt); Smash Ultimate stayed unmerged in
   Downloads at 346/381 pending its bot-gated 35, per
   Andrew's call not to merge an incomplete cut.
+
+- AppleDouble sidecars are not tracks (v1.2.68): copying the
+  Go Vacation OST in over SMB left a macOS "._" sidecar that
+  scanned as a phantom track with no duration. The scanner
+  now skips dotfiles and dot-directories outright.

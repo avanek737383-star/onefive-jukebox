@@ -816,8 +816,17 @@ def scan_library():
     if not os.path.isdir(ROOT):
         return tracks, folders
     for dirpath, dirnames, filenames in os.walk(ROOT):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        # Dot-directories and dotfiles are never music: macOS
+        # writes AppleDouble "._<name>" sidecars next to files
+        # copied over SMB (one rode in with the Go Vacation OST
+        # shelving, Dec 16, 2026, and scanned as a phantom
+        # track with no duration).
+        dirnames[:] = sorted(
+            d for d in dirnames
+            if d not in SKIP_DIRS and not d.startswith("."))
         for name in sorted(filenames):
+            if name.startswith("."):
+                continue
             ext = os.path.splitext(name)[1].lower()
             if ext not in AUDIO_EXTS:
                 continue
