@@ -343,3 +343,9 @@ Andrew's personal library, for Andrew's devices only.
   A-Z folder dropdown instead of mid-list. Display name only:
   the file stays at the root and its track id (hashed from the
   root path) is unchanged, so favorites/recent survive.
+- Logo home (v1.2.31): on large screens (desktop/tablet) the
+  whole headphones + Jukebox title is clickable (Andrew,
+  Dec 16, 2026): it clears the search field and brings the
+  list back to All songs, dropdown included, while the
+  current song and its queue keep playing untouched. Phones
+  keep the plain, non-clickable title.

@@ -17,6 +17,23 @@
   header { padding: calc(env(safe-area-inset-top, 0px) + 14px) 16px 2px;
     text-align:center; }
   h1 { margin:0; font-size:26px; letter-spacing:.2px; white-space:nowrap; }
+  /* Logo home (v1.2.31, Andrew Dec 16, 2026): on large
+     desktop/tablet viewports the whole headphones + Jukebox
+     title is one button -- click clears the search field and
+     brings the list back to All songs, current song keeps
+     playing. Phones keep the plain title: no pointer, and the
+     click is a no-op in JS (the min-height also excludes a
+     phone in landscape). */
+  #logoHome { font:inherit; letter-spacing:inherit; color:inherit;
+    background:none; border:0; padding:2px 8px; margin:-2px -8px;
+    border-radius:12px; cursor:default; }
+  @media (min-width:768px) and (min-height:600px) {
+    #logoHome { cursor:pointer; }
+    #logoHome:hover { color:#fff;
+      text-shadow:0 0 18px rgba(255,93,162,.55); }
+    #logoHome:focus-visible { outline:2px solid #ff5da2;
+      outline-offset:2px; }
+  }
   .sub { color:#b9aede; font-size:13px; margin-top:2px; min-height:16px;
     text-align:center; }
   /* Compact embedded header (v1.2.8): inside the Service Launcher the
@@ -196,7 +213,8 @@
   <div id="loadBarWrap"><div id="loadBar"></div></div></div>
 
 <header>
-  <h1 aria-label="ONEFIVE Jukebox">🎧 Jukebox</h1>
+  <h1><button id="logoHome" type="button" title="Back to All songs"
+    aria-label="ONEFIVE Jukebox — back to All songs">🎧 Jukebox</button></h1>
   <div class="sub" id="stats">Your library, streamed from home. No copying files to your phone.</div>
 </header>
 
@@ -463,6 +481,20 @@ let searchTimer;
 $('search').addEventListener('input', e=>{ clearTimeout(searchTimer);
   searchTimer=setTimeout(()=>{ query=e.target.value.trim(); favOnly=false;
     syncFolderSelect(); resetList(); }, 300); });
+// Logo home (v1.2.31): large screens/tablets only (Andrew,
+// Dec 16, 2026). Clears the search field AND resets the shelf
+// dropdown to All songs -- not just an unfiltered view of
+// whatever folder was picked. Playback is deliberately
+// untouched: audio, current, and the queue snapshot keep
+// playing exactly as they were; only the list goes home.
+function goHome(){
+  if (!window.matchMedia('(min-width: 768px) and (min-height: 600px)').matches) return;
+  clearTimeout(searchTimer); query=''; $('search').value='';
+  favOnly=false; folder=''; $('folderSelect').value='all:';
+  resetList();
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+$('logoHome').onclick = goHome;
 
 async function buildQueueData(ctx){
   ctx = ctx || listCtx;
