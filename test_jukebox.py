@@ -1333,6 +1333,31 @@ class JukeboxTest(unittest.TestCase):
             "filename": "X02 - Smash Bros Brawl - Menu 01.mp3",
             "title": "Smash Bros Brawl - Menu 01",
             "album": "Super Smash Bros. Brawl"}))
+        # Mario Kart 8 Deluxe cover (Andrew, Dec 16, 2026):
+        # pattern-keyed, so the merged OST and the single MK8
+        # tracks wear his box art; Mario Kart 7 / Wii do not.
+        for fname, title, album in (
+                ("Mario Kart 8 OST 2.0.mp3",
+                 "Mario Kart 8 OST, v2", ""),
+                ("Mario Kart 8 Deluxe OST Hyrule Circuit.opus",
+                 "Hyrule Circuit", ""),
+                ("N64 Rainbow Road.opus", "N64 Rainbow Road",
+                 "Mario Kart 8 Original Soundtrack")):
+            mk8 = {"id": "mk8", "title": title, "artist": "",
+                   "album": album, "art": False,
+                   "filename": fname}
+            mk8path = server.curated_art_path(mk8)
+            self.assertTrue(mk8path and os.path.isfile(mk8path),
+                            fname)
+            self.assertTrue(mk8path.endswith(
+                "mario-kart-8-deluxe.jpg"), fname)
+            self.assertEqual(
+                server.public_track(mk8)["art_v"],
+                "curated" + server.CURATED_ART_VERSION)
+        for fname in ("Mario Kart 7 - Rainbow Road.opus",
+                      "Mario Kart Wii OST.m4a"):
+            self.assertIsNone(server.curated_art_path(
+                {"filename": fname}), fname)
         other = {"id": "w2", "title": "Hero", "artist": "Skillet",
                  "filename": "01 Hero.m4a", "art": False}
         self.assertIsNone(server.curated_art_path(other))

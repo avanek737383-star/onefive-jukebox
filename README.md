@@ -531,3 +531,12 @@ Andrew's personal library, for Andrew's devices only.
   now name that difference instead of listing one title
   twice, with the album reading Super Smash Bros. Brawl.
   Presentation-side; audio files untouched.
+
+- Mario Kart 8 Deluxe cover art (v1.2.53): Andrew supplied the
+  box art himself (Dec 16, 2026); cropped square (case spine
+  and top strip trimmed) into the curated covers/ map,
+  pattern-keyed on Mario Kart 8 so the merged OST in VGM - Full
+  and the single MK8 tracks in VGM NF & EDM (Hyrule Circuit,
+  N64 Rainbow Road) all wear it, and any Deluxe OST shelved
+  later does too. Mario Kart 7 / Wii do not match.
+  Presentation-side; audio files untouched.

@@ -398,10 +398,17 @@ CURATED_ART_PATTERNS = [
     # it is named. Resort keeps its own Wuhu Island cover above.
     (re.compile(r"wii[\s_-]*sports(?![\s_-]*resort)", re.I),
      "wii-sports.jpg"),
+    # Mario Kart 8 Deluxe (Andrew supplied the box art Dec 16,
+    # 2026): pattern-keyed so the merged OST in VGM - Full and
+    # the single MK8 tracks in VGM NF & EDM (Hyrule Circuit,
+    # N64 Rainbow Road) all wear it, and any Deluxe OST shelved
+    # later does too. Mario Kart 7 / Wii do not match.
+    (re.compile(r"mario[\s_-]*kart[\s_-]*8", re.I),
+     "mario-kart-8-deluxe.jpg"),
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "9"
+CURATED_ART_VERSION = "10"
 
 
 def curated_art_path(track):
