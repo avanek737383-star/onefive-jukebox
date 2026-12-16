@@ -17,6 +17,7 @@ import subprocess
 import threading
 import time
 import unicodedata
+from functools import lru_cache
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -253,6 +254,7 @@ def norm_search(text):
     return norm_text(text)
 
 
+@lru_cache(maxsize=None)
 def _squeeze_repeats(word):
     return re.sub(r"(.)\1+", r"\1", word)
 
@@ -273,6 +275,7 @@ def _edit_distance(a, b):
     return rows[-1][-1]
 
 
+@lru_cache(maxsize=65536)
 def _word_close(word, token):
     """Is a typed word a plausible typo of a library word?
 
@@ -284,12 +287,19 @@ def _word_close(word, token):
     fuzz: "cat" must not summon every "car"."""
     if len(word) < 4:
         return False
-    squeezed = _squeeze_repeats(word)
-    if len(squeezed) >= 3 and squeezed == _squeeze_repeats(token):
-        return True
     limit = 1 if len(word) <= 7 else 2
+    if abs(len(word) - len(token)) > limit and word[0] != token[0]:
+        # Squeezed equality needs the same first letter, and the
+        # length gap already rules out the edit-distance pass.
+        return False
+    if word[0] == token[0]:
+        squeezed = _squeeze_repeats(word)
+        if len(squeezed) >= 3 and squeezed == _squeeze_repeats(token):
+            return True
     if abs(len(word) - len(token)) > limit:
         return False
+    if limit == 1 and word[0] != token[0] and word[-1] != token[-1]:
+        return False  # one edit cannot change both ends
     return _edit_distance(word, token) <= limit
 
 
@@ -860,10 +870,19 @@ def filtered(q, folder, return_fuzzy=False):
             continue
         hay = ""
         if words:
-            hay = norm_search(" ".join([
-                t.get("title", ""), t.get("artist", ""),
-                t.get("album", ""), t.get("folder", ""),
-                t.get("filename", "")]))
+            # Cache the search haystack on the track (keyed by the
+            # fields it came from, so indexer updates invalidate
+            # it): rebuilding 5,000+ normalized haystacks made
+            # every search take ~0.4s before any matching ran.
+            sig = (t.get("title", ""), t.get("artist", ""),
+                   t.get("album", ""), t.get("folder", ""),
+                   t.get("filename", ""))
+            if t.get("_hay_sig") == sig:
+                hay = t["_hay"]
+            else:
+                hay = norm_search(" ".join(sig))
+                t["_hay_sig"] = sig
+                t["_hay"] = hay
         candidates.append((t, hay))
     out = [t for t, hay in candidates
            if all(word in hay for word in words)]
@@ -876,11 +895,17 @@ def filtered(q, folder, return_fuzzy=False):
         # every typed word must still match exactly or be a close
         # typo of a word on the track.
         fuzzy = True
+        # Judge each distinct library word once, not once per
+        # track it appears on -- the naive pass took ~3.5s.
+        vocab = {token for _, hay in candidates
+                 for token in hay.split()}
+        close = {word: {token for token in vocab
+                        if _word_close(word, token)}
+                 for word in words}
         out = [t for t, hay in candidates
-               if all(word in hay or any(
-                   _word_close(word, token)
-                   for token in hay.split())
-                   for word in words)]
+               if all(word in hay
+                      or not close[word].isdisjoint(hay.split())
+                      for word in words)]
     # Every list view (All songs, each folder, search results and
     # the playback queue ids) is alphabetical by visible title,
     # on every page -- pagination slices this sorted list.
