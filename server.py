@@ -35,6 +35,9 @@ HOST = os.environ.get("JUKEBOX_HOST", "127.0.0.1")
 PORT = int(os.environ.get("JUKEBOX_PORT", "8116"))
 CACHE_PATH = os.path.join(APP_DIR, ".index-cache.json")
 ART_CACHE_DIR = os.path.join(APP_DIR, ".art-cache")
+# Curated cover art Andrew supplies himself (v1.2.37), kept
+# in the repo so it survives cache clears and deploys.
+COVERS_DIR = os.path.join(APP_DIR, "covers")
 # Transcoded MP3s (Opus/Ogg/WMA) cached as real files (v1.2.22):
 # a live ffmpeg pipe has no Content-Length, so iOS sees an endless
 # stream -- player duration "-:--", no seeking, and stall recovery
@@ -201,7 +204,41 @@ DISPLAY_OVERRIDES = {
     ("Study Music XII.VIII", "10 Shore Never Reached.m4a"):
         {"title": "A Shore Never Reached", "album": "Back to Titanic",
          "album_artist": "James Horner", "generic_artist": True},
+    # The 5-hour Wonder soundtrack's filename parses as artist
+    # "Super Mario Wonder" / title "OST 2" (Andrew, Dec 16,
+    # 2026); display it like its VGM - Full siblings. The
+    # duplicate Opus copy misfiled in PVIII - S was removed the
+    # same day, leaving this MP3 the one canonical copy.
+    ("VGM - Full", "Super Mario Wonder - OST 2.mp3"):
+        {"title": "Super Mario Bros. Wonder OST",
+         "artist": "Nintendo", "album": ""},
 }
+
+
+# Curated cover-art overrides (v1.2.37), keyed by filename so
+# they survive shelf moves and display-title fixes. Andrew
+# supplied the Super Mario Bros. Wonder box art himself on
+# Dec 16, 2026: both library copies of the 5-hour OST (the
+# VGM - Full MP3 and the PVIII - S Opus) had no embedded art
+# and no iTunes match to fetch. Files are never rewritten;
+# the cropped square lives in covers/ and is served at the
+# normal /api/art/<id> URL.
+CURATED_ART_OVERRIDES = {
+    "Super Mario Wonder - OST 2.mp3": "super-mario-bros-wonder.jpg",
+    "Super Mario Bros Wonder OST.opus": "super-mario-bros-wonder.jpg",
+}
+# Bumped when a curated cover changes, so browsers drop the
+# day-long art cache (same trick as AI_COVER_VERSION).
+CURATED_ART_VERSION = "1"
+
+
+def curated_art_path(track):
+    """Repo-kept cover Andrew supplied for this track, or None."""
+    name = CURATED_ART_OVERRIDES.get(track.get("filename", ""))
+    if not name:
+        return None
+    path = os.path.join(COVERS_DIR, name)
+    return path if os.path.isfile(path) else None
 
 
 def is_generic_artist(artist):
@@ -629,9 +666,18 @@ def cache_usable(cached, track):
     # A cached generic label (incl. GaGP, added Dec 15, 2026) means
     # the entry predates its resolver; re-read those files. Resolved
     # entries cache the real artist, so they stay usable.
-    if (track.get("folder", ""), track.get("filename", "")) \
-            in DISPLAY_OVERRIDES and meta.get("v", 0) < 4:
-        return False
+    # A curated override added/changed after this entry was
+    # cached must re-read, whatever the meta version: the
+    # cached fields have to already match the override.
+    override = DISPLAY_OVERRIDES.get(
+        (track.get("folder", ""), track.get("filename", "")))
+    if override:
+        for key, value in override.items():
+            if value in ("", None, False):
+                if key in meta:
+                    return False
+            elif meta.get(key) != value:
+                return False
     # v4 added stamped-art hash detection; generic-labelled tracks
     # cached before it must re-read so the eagle/flag covers are
     # recognised (and genuine covers on those tracks kept).
@@ -1397,6 +1443,8 @@ def indexer():
                 track["art"] = True
             if uses_generated_ai_cover(track):
                 track["art"] = True
+            if curated_art_path(track):
+                track["art"] = True
             track["indexed"] = True
         done += 1
         INDEX_STATE["indexed"] = done
@@ -1421,6 +1469,9 @@ def public_track(t):
     # day-long art cache so the new cover shows immediately.
     out["art_v"] = (AI_COVER_VERSION
                     if uses_generated_ai_cover(t) else "")
+    if curated_art_path(t):
+        out["art"] = True
+        out["art_v"] = "curated" + CURATED_ART_VERSION
     return out
 
 
@@ -1897,6 +1948,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_bytes(
                 ai_cover_svg(track).encode(), "image/svg+xml",
                 cache="private, max-age=86400")
+        curated = curated_art_path(track)
+        if curated:
+            return self.send_file(curated, "image/jpeg",
+                                  cache="private, max-age=86400")
         enriched = enriched_art_path(track)
         if enriched and os.path.isfile(enriched):
             return self.send_file(enriched, "image/jpeg",

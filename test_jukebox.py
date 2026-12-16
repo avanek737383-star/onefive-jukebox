@@ -372,6 +372,23 @@ class JukeboxTest(unittest.TestCase):
         dog = server.DISPLAY_OVERRIDES[("PVIII - S", "01 Black Dog.mp3")]
         self.assertEqual(dog["title"], "Black Dog")
         self.assertEqual(dog["album"], "Led Zeppelin IV")
+        # Wonder OST: filename parses as "OST 2" by "Super
+        # Mario Wonder"; the override names it properly, and a
+        # cache entry predating the override is unusable.
+        wonder = server.DISPLAY_OVERRIDES[
+            ("VGM - Full", "Super Mario Wonder - OST 2.mp3")]
+        self.assertEqual(wonder["title"],
+                         "Super Mario Bros. Wonder OST")
+        self.assertEqual(wonder["artist"], "Nintendo")
+        wtrack = {"mtime": 1, "size": 2, "folder": "VGM - Full",
+                  "filename": "Super Mario Wonder - OST 2.mp3"}
+        stale = {"mtime": 1, "size": 2, "meta": {
+            "v": 5, "title": "OST 2", "artist": "Super Mario Wonder"}}
+        self.assertFalse(server.cache_usable(stale, wtrack))
+        fresh = {"mtime": 1, "size": 2, "meta": {
+            "v": 5, "title": "Super Mario Bros. Wonder OST",
+            "artist": "Nintendo"}}
+        self.assertTrue(server.cache_usable(fresh, wtrack))
         # George Winston Forest tracks whose titles can never
         # exact-match iTunes (Snowman suite prefix, "Tramarack"
         # typo) get the album named, so art lookup keys by

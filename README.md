@@ -396,3 +396,12 @@ Andrew's personal library, for Andrew's devices only.
   (the two "America's Fire" tracks) no longer come out
   visually identical; art_v bumped so browsers pick the new
   drawings up immediately (Andrew, Dec 16, 2026).
+- Wonder OST dedupe (v1.2.37): the 5-hour Super Mario Bros.
+  Wonder soundtrack existed twice -- the MP3 in VGM - Full
+  displaying as "OST 2" by "Super Mario Wonder" (filename
+  parse), and a duplicate Opus misfiled in PVIII - S. Same
+  recording verified by waveform correlation; the Opus stray
+  was removed and a display override names the canonical MP3
+  "Super Mario Bros. Wonder OST" by Nintendo, like its
+  shelf siblings. Cache entries predating a curated override
+  now re-read automatically (Andrew, Dec 16, 2026).
