@@ -731,6 +731,45 @@ function tryPlay(quiet){
     if (!quiet && !document.hidden) toast('Tap play to start');
   });
 }
+// First-tap autoplay (v1.2.75, Andrew Dec 17, 2026): fresh load,
+// nothing playing, tap Project M -- it loaded, then sat paused
+// behind "tap to play". iOS only honors play() inside the tap's
+// user-activation window; the old path awaited the queue fetch,
+// downloaded the whole file with a percent pill, then
+// setTimeout-committed into playTrack -- minutes past the gesture
+// for a 47-minute track, so iOS rejected play() (NotAllowedError)
+// and pendingPlay waited for a second tap. Switching tracks while
+// already playing worked because the element was already unlocked.
+// Fix, two halves: (a) a tap while nothing is audible starts the
+// tapped track STREAMING synchronously in the tap handler
+// (playFromList below) and builds the queue behind it -- there is
+// no current song to protect, so no reason to download first;
+// (b) shuffle-first-tap has no track yet at gesture time, so it
+// unlocks the element synchronously with a silent clip, and the
+// async playAt that follows is then allowed. audioUnlocked flips
+// on the first real 'playing' and unlock becomes a no-op.
+let audioUnlocked = false, unlocking = false;
+audio.addEventListener('playing', ()=>{ audioUnlocked = true; });
+function unlockAudio(){
+  if (audioUnlocked || unlocking || !audio.paused) return;
+  unlocking = true;
+  // 0.1s of generated silence (8kHz mono WAV), muted regardless:
+  // the point is the gesture grant on THIS element, not sound.
+  const n = 800, buf = new ArrayBuffer(44 + n*2), v = new DataView(buf);
+  const wstr = (o, t)=>{ for (let i=0;i<t.length;i++) v.setUint8(o+i, t.charCodeAt(i)); };
+  wstr(0,'RIFF'); v.setUint32(4, 36+n*2, true); wstr(8,'WAVEfmt ');
+  v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,8000,true); v.setUint32(28,16000,true);
+  v.setUint16(32,2,true); v.setUint16(34,16,true);
+  wstr(36,'data'); v.setUint32(40, n*2, true);
+  audio.muted = true;
+  audio.src = URL.createObjectURL(new Blob([buf], {type:'audio/wav'}));
+  const done = ()=>{ unlocking = false; audioUnlocked = true;
+    if (!current){ audio.pause(); } audio.muted = false; };
+  let p; try { p = audio.play(); } catch(e){ p = Promise.reject(e); }
+  if (p && p.then) p.then(done, ()=>{ unlocking = false; audio.muted = false; });
+  else done();
+}
 function clearUpcoming(){
   upcomingPos = null; upcomingTrack = null; upcomingReady = false;
   if (upcomingAbort){ try { upcomingAbort.abort(); } catch(e){} upcomingAbort = null; }
@@ -855,6 +894,28 @@ async function loadThenPlay(t, data){
 }
 async function playFromList(t, ctx){
   if (sameTapLoading(t)) return;
+  // Nothing audible (fresh load, or paused): start THIS track
+  // synchronously inside the tap so iOS honors play() (v1.2.75,
+  // see unlockAudio), streaming instead of downloading first.
+  // The queue snapshot builds behind playback and commits only
+  // if this track is still current; a newer tap supersedes via
+  // the generation counter. While a song IS playing, the
+  // percent-pill loadThenPlay flow below is unchanged -- the
+  // element is already unlocked, so its async switch plays.
+  if (audio.paused){
+    cancelPendingLoad();
+    const gen = (playFromList._n = (playFromList._n || 0) + 1);
+    playTrack(t);
+    try {
+      const data = await buildQueueData(ctx);
+      if (playFromList._n !== gen || !current || current.id !== t.id) return;
+      queueCtx = data.ctx; queue = data.ids;
+      queuePos = queue.indexOf(t.id);
+      if (queuePos < 0){ queue.unshift(t.id); queuePos = 0; }
+      updateQueueInfo(); prepareUpcoming();
+    } catch(e){ /* track already playing; queue stays as-is */ }
+    return;
+  }
   const data = await buildQueueData(ctx);
   if (sameTapLoading(t)) return; // second click while queue built
   // Tapped track missing from its own list's ids (library changed
@@ -966,7 +1027,8 @@ document.addEventListener('keydown', e=>{
   e.preventDefault();
   togglePlay();
 });
-async function shufflePlay(){ shuffle=true; $('shuffleBtn').classList.add('on');
+async function shufflePlay(){ unlockAudio(); // gesture grant first (v1.2.75)
+  shuffle=true; $('shuffleBtn').classList.add('on');
   $('shuffleBtn').setAttribute('aria-pressed','true');
   await buildQueue();
   if (!queue.length){ toast('Nothing to shuffle here'); return; }
@@ -1009,7 +1071,7 @@ document.addEventListener('keydown', e=>{
       document.body.classList.contains('fullplayer'))
     setFullPlayer(false);
 });
-audio.addEventListener('play',()=>{ $('playBtn').textContent='⏸';
+audio.addEventListener('play',()=>{ if (!unlocking) $('playBtn').textContent='⏸';
   setPlaybackState('playing'); updatePositionState(); });
 audio.addEventListener('canplay',()=>{
   if (current && startingTrackId === current.id)

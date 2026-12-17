@@ -1130,6 +1130,24 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"body.fullplayer #player", body)
         self.assertIn(b"requestFullscreen", body)
         self.assertIn(b"function setFullPlayer(on)", body)
+        # First-tap autoplay (v1.2.75, Andrew Dec 17, 2026):
+        # fresh load, tap a song, it loaded then sat paused --
+        # play() landed after the queue fetch + full download +
+        # setTimeout, outside iOS's user-activation window.
+        # Nothing-audible taps now start streaming synchronously
+        # in the tap (queue builds behind playback, generation-
+        # guarded), shuffle-first-tap unlocks the element with a
+        # silent clip inside the gesture, and the percent-pill
+        # loadThenPlay flow remains for switching while playing.
+        self.assertIn(b"function unlockAudio()", body)
+        self.assertIn(b"let audioUnlocked = false, unlocking = false;", body)
+        self.assertIn(b"audio.addEventListener('playing', "
+                      b"()=>{ audioUnlocked = true; });", body)
+        self.assertIn(b"if (audio.paused){", body)
+        self.assertIn(b"playTrack(t);\n    try {", body)
+        self.assertIn(b"playFromList._n !== gen", body)
+        self.assertIn(b"async function shufflePlay(){ unlockAudio();", body)
+        self.assertIn(b"if (!unlocking) $('playBtn').textContent", body)
         self.assertIn("\\u00b7 looping".encode(), body)
         self.assertIn(b"pos = queuePos; // one-song queue", body)
         self.assertIn(b"if (sameTrack){ try { audio.currentTime = 0;",
