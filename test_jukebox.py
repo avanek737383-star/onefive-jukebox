@@ -1108,6 +1108,20 @@ class JukeboxTest(unittest.TestCase):
         # src rewinds explicitly.
         self.assertNotIn(b"queueAutoplay", body)
         self.assertIn(b"return queue.length > 0;", body)  # v1.2.73: all queues wrap
+        # Spacebar + media keys (v1.2.74, Andrew Dec 16, 2026):
+        # space toggles play/pause on the page body only (never
+        # while typing or on a focused button, which would
+        # double-toggle), and Media Session metadata is claimed
+        # before play() with handlers re-bound on transitions so
+        # macOS routes Pixel Buds/media keys here, not Apple Music.
+        self.assertIn(b"function togglePlay()", body)
+        self.assertIn(b"$('playBtn').onclick=togglePlay;", body)
+        self.assertIn(b"document.addEventListener('keydown'", body)
+        self.assertIn(b"e.code !== 'Space'", body)
+        self.assertIn(b"isContentEditable", body)
+        self.assertIn(b"function setMediaMetadata(t)", body)
+        self.assertIn(b"setMediaMetadata(t); bindMediaSession();", body)
+        self.assertIn(b"audio.addEventListener('pause', bindMediaSession);", body)
         self.assertIn("\\u00b7 looping".encode(), body)
         self.assertIn(b"pos = queuePos; // one-song queue", body)
         self.assertIn(b"if (sameTrack){ try { audio.currentTime = 0;",

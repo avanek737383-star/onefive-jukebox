@@ -645,6 +645,28 @@ function queueWraps(){
 function setPlaybackState(state){
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = state;
 }
+// Media Session metadata (strengthened v1.2.74, Andrew Dec 16,
+// 2026): macOS routes Pixel Buds / media keys to whichever app
+// owns Now Playing, and his Buds opened Apple Music instead of
+// pausing the Jukebox. Claiming Now Playing needs metadata set
+// BEFORE play() (it used to land after), artwork even for
+// coverless tracks (the app icon), and handlers re-bound on
+// every play/pause transition -- see bindMediaSession below.
+function setMediaMetadata(t){
+  if (!('mediaSession' in navigator) || !t) return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: t.title || t.filename || 'ONEFIVE Jukebox',
+      artist: t.artist || 'ONEFIVE Jukebox',
+      album: t.album || t.folder || 'ONEFIVE Jukebox',
+      artwork: t.art
+        ? [{src:new URL(artUrl(t, true), location.href).href,
+            sizes:'600x600',
+            type:/^\d+$/.test(t.art_v||'')?'image/png':'image/jpeg'}]
+        : [{src:new URL('icon-512.png', location.href).href,
+            sizes:'512x512', type:'image/png'}]});
+  } catch(e){}
+}
 // The library knows every track's duration even when the element
 // does not: a transcoded Opus/Ogg/WMA track used to arrive as a
 // live pipe with duration Infinity, so the player showed "-:--"
@@ -851,6 +873,8 @@ function playTrack(t, keepErrorStreak){
   // rewind explicitly, since assigning an identical blob URL may
   // not reset an ended element's clock on its own.
   if (sameTrack){ try { audio.currentTime = 0; } catch(e){} }
+  setMediaMetadata(t); bindMediaSession();
+  setPlaybackState('playing');
   tryPlay();
   $('nowTitle').textContent=t.title||t.filename;
   $('cur').textContent='0:00'; $('dur').textContent=fmt(t.duration);
@@ -864,14 +888,6 @@ function playTrack(t, keepErrorStreak){
   const recent=JSON.parse(localStorage.getItem('jukebox-recent')||'[]')
     .filter(id=>id!==t.id); recent.unshift(t.id);
   localStorage.setItem('jukebox-recent', JSON.stringify(recent.slice(0,50)));
-  if ('mediaSession' in navigator){
-    navigator.mediaSession.metadata=new MediaMetadata({
-      title:t.title||t.filename, artist:t.artist||'ONEFIVE Jukebox',
-      album:t.album||t.folder,
-      artwork:t.art?[{src:new URL(artUrl(t, true), location.href).href,
-        sizes:'600x600',
-        type:/^\d+$/.test(t.art_v||'')?'image/png':'image/jpeg'}]:[]});
-  }
   // Start fetching the NEXT song's bytes right now, while we are most
   // likely still foreground — not seconds later on a timer iOS can
   // throttle once Andrew switches to Maps.
@@ -902,12 +918,30 @@ $('prevBtn').onclick=()=>{ cancelPendingLoad();
   if (audio.currentTime>3){ audio.currentTime=0;
     if (wantPlaying) tryPlay(); }
   else playAt(queuePos-1); };
-$('playBtn').onclick=()=>{
+function togglePlay(){
   if (!current){ shufflePlay(); return; }
   if (audio.paused){ wantPlaying=true; pendingPlay=false; playRetries=0;
     if (audio.ended) audio.currentTime=0; tryPlay(); }
   else { cancelPendingLoad();
-    wantPlaying=false; pendingPlay=false; audio.pause(); } };
+    wantPlaying=false; pendingPlay=false; audio.pause(); } }
+$('playBtn').onclick=togglePlay;
+// Spacebar pause/unpause (v1.2.74, Andrew Dec 16, 2026, Mac):
+// the de facto player key did nothing here. It must not hijack
+// typing (search box, any input/select/textarea/contentEditable)
+// and must not double-toggle on a focused button, where space
+// already fires that button's click natively -- so buttons and
+// links keep their native space behavior and only the page
+// body toggles playback. preventDefault stops page scroll.
+document.addEventListener('keydown', e=>{
+  if (e.code !== 'Space' && e.key !== ' ') return;
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  const el = e.target;
+  if (el && (el.isContentEditable ||
+      /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(el.tagName || '') ||
+      (el.closest && el.closest('button, a, [role="button"]')))) return;
+  e.preventDefault();
+  togglePlay();
+});
 async function shufflePlay(){ shuffle=true; $('shuffleBtn').classList.add('on');
   $('shuffleBtn').setAttribute('aria-pressed','true');
   await buildQueue();
@@ -1133,6 +1167,15 @@ function bindMediaSession(){
 }
 bindMediaSession();
 audio.addEventListener('playing', bindMediaSession);
+// macOS Now Playing claim (v1.2.74): re-bind + re-assert
+// metadata/state on every play/pause transition and on the
+// first user gesture, so Safari registers this tab -- not
+// Apple Music -- as the media-key / Pixel Buds target.
+audio.addEventListener('play', ()=>{ bindMediaSession();
+  if (current) setMediaMetadata(current); });
+audio.addEventListener('pause', bindMediaSession);
+document.addEventListener('pointerdown', bindMediaSession,
+  {once:true});
 // Honest loading overlay: eases to 90%, 100% only when first page is in.
 let pct=0; const tick=setInterval(()=>{ pct=Math.min(pct+Math.random()*14,90);
   $('loadPct').textContent=Math.round(pct)+'%'; $('loadBar').style.width=pct+'%'; },160);

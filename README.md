@@ -719,3 +719,11 @@ Andrew's personal library, for Andrew's devices only.
   Next/Previous wrap via playAt's modulo. prepareUpcoming
   preloads track 0 while the last track plays, so the wrap is
   seamless screen-off.
+
+- Spacebar + media keys (v1.2.74): spacebar toggles play/pause
+  on the page body (never while typing in search or on a focused
+  button, which keeps its native space-click). Media Session
+  metadata is now claimed before play() with app-icon artwork
+  fallback and handlers re-bound on every play/pause transition,
+  so macOS routes Pixel Buds / media keys to the Jukebox tab
+  instead of opening Apple Music (Andrew, Dec 16, 2026).
