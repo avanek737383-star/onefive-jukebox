@@ -1287,13 +1287,39 @@ audio.addEventListener('play', ()=>{ bindMediaSession();
 audio.addEventListener('pause', bindMediaSession);
 document.addEventListener('pointerdown', bindMediaSession,
   {once:true});
-// Honest loading overlay: eases to 90%, 100% only when first page is in.
-let pct=0; const tick=setInterval(()=>{ pct=Math.min(pct+Math.random()*14,90);
-  $('loadPct').textContent=Math.round(pct)+'%'; $('loadBar').style.width=pct+'%'; },160);
-(async()=>{ try{ await Promise.all([loadStats(), loadFolders()]); await loadPage(); }
-  catch(e){ $('stats').textContent='Could not load the library.'; }
-  clearInterval(tick); $('loadPct').textContent='100%'; $('loadBar').style.width='100%';
-  setTimeout(()=>$('loading').remove(), 250); })();
+// One truthful loader (v1.2.76, Andrew Dec 17, 2026): opening the
+// Jukebox used to show TWO percentages back to back -- the Service
+// Launcher overlay easing to 100% on iframe load, then this page's
+// own "Loading your library" easing again. Now there is one loader:
+// embedded in the launcher, this page hides its own overlay and
+// reports real boot stages to the launcher overlay (stats/folders
+// in, first page in, ready), which holds at each stage and only
+// reaches 100% when the library is actually on screen. Opened
+// directly, the same stages drive this page's overlay -- no random
+// ease, the percent only moves when a stage completes.
+const embeddedBoot = window.self !== window.top;
+if (embeddedBoot) $('loading').remove();
+function bootStage(pct, label){
+  if (embeddedBoot){
+    try{ window.parent.postMessage({type:'launcher-service-progress',
+      service:'jukebox', pct:pct, label:label}, '*'); }catch(e){}
+  } else if ($('loadPct')){
+    $('loadPct').textContent=pct+'%'; $('loadBar').style.width=pct+'%';
+  }
+}
+bootStage(10, 'Loading your library…');
+(async()=>{ let ok=true;
+  try{ await Promise.all([loadStats(), loadFolders()]);
+    bootStage(55, 'Loading your library…');
+    await loadPage(); bootStage(90, 'Loading your library…'); }
+  catch(e){ ok=false; $('stats').textContent='Could not load the library.'; }
+  if (embeddedBoot){
+    try{ window.parent.postMessage({type:'launcher-service-ready',
+      service:'jukebox', ready:'library'}, '*'); }catch(e){}
+  } else {
+    bootStage(100);
+    setTimeout(()=>{ const el=$('loading'); if(el) el.remove(); }, 250);
+  } })();
 </script>
 </body>
 </html>

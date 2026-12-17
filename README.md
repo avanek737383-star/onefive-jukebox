@@ -11,6 +11,7 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- One truthful loader (v1.2.76, Dec 17, 2026): opening via Service Launcher showed two percentages (launcher overlay, then library loader). Embedded, Jukebox hides its own overlay and reports real boot stages (10/55/90, ready at library on screen) to the launcher's single overlay; direct open uses same stages, no random ease.
 - Files are served **in place** from
   `/media/onefive/00. All Music Playlists Revamped LOCAL` — nothing is
   copied, moved, or modified. Quarantine folders (broken MP3s and

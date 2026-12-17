@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import json
+import pathlib
 import os
 import sys
 import tempfile
@@ -1756,6 +1757,17 @@ class JukeboxTest(unittest.TestCase):
             src = "/" + icon["src"].split("?")[0]
             status, _, _ = self.get(src)
             self.assertEqual(status, 200, src)
+
+    def test_one_truthful_loader(self):
+        # v1.2.76: embedded hides own overlay, reports real stages
+        # to launcher; no random ease.
+        html=(pathlib.Path(__file__).parent/'public/index.html').read_text()
+        self.assertIn("launcher-service-progress",html)
+        self.assertIn("ready:'library'",html)
+        self.assertIn("if (embeddedBoot) $('loading').remove()",html)
+        self.assertNotIn("Math.random()*14",html)
+        self.assertIn("bootStage(55",html)
+        self.assertIn("bootStage(90",html)
 
 
 if __name__ == "__main__":
