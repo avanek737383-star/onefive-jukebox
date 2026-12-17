@@ -228,8 +228,34 @@
   #playBtn:active, #playBtn.pressed { transform:scale(.92);
     filter:brightness(1.3) saturate(1.2);
     box-shadow:0 4px 22px rgba(255,93,162,.75); }
-  #sleep { background:var(--surface); color:var(--ctl); border:1px solid var(--border); border-radius:10px;
-    padding:7px; font-size:12px; }
+  #fsBtn { background:var(--surface); color:var(--ctl); border:1px solid var(--border);
+    border-radius:12px; width:44px; height:44px; font-size:20px; flex:0 0 auto;
+    touch-action:manipulation; }
+  /* Fullscreen / full-tab player (v1.2.74, Andrew Dec 16, 2026,
+     Pandora-style, replacing the Sleep control): the SAME #player
+     bar expands to fill the viewport -- same audio element, same
+     buttons/seek, so state can never drift or restart. The
+     Fullscreen API is layered on where it exists (Mac/Android);
+     iPhone Safari lacks it for arbitrary elements, so this CSS
+     overlay alone is the full-tab mode there. */
+  body.fullplayer #player { inset:0; z-index:55; display:flex;
+    flex-direction:column; justify-content:center; gap:18px;
+    padding:calc(18px + env(safe-area-inset-top)) 22px
+      calc(22px + env(safe-area-inset-bottom)); }
+  body.fullplayer #now { flex-direction:column; text-align:center; gap:18px; }
+  body.fullplayer #nowArt { width:min(76vw, 46vh); height:min(76vw, 46vh);
+    border-radius:22px; box-shadow:0 24px 60px rgba(0,0,0,.45); }
+  body.fullplayer #nowMeta { width:100%; }
+  body.fullplayer #nowTitle { font-size:28px; white-space:normal; }
+  body.fullplayer #nowArtist { font-size:17px; white-space:normal; }
+  body.fullplayer #nowQueue { font-size:13px; }
+  body.fullplayer #fsBtn { position:absolute;
+    top:calc(14px + env(safe-area-inset-top)); right:16px; }
+  body.fullplayer #seekRow { font-size:15px; margin-top:0; }
+  body.fullplayer #seek { height:28px; }
+  body.fullplayer #controls { gap:20px; margin-top:0; }
+  body.fullplayer .ctl { font-size:30px; min-width:64px; min-height:64px; }
+  body.fullplayer #playBtn { width:88px; height:88px; font-size:36px; }
   /* Toast (v1.2.9): fades AND rises in, fades AND settles out over
      .45s each way (Andrew: the old .25s blink "doesn't fade out or
      fade in"). visibility flips only after the fade-out finishes, so
@@ -318,10 +344,8 @@
     <div id="nowMeta"><div id="nowTitle">Pick a song</div>
       <div id="nowArtist">Tap any track, or hit play to shuffle</div>
       <div id="nowQueue"></div></div>
-    <select id="sleep" title="Sleep timer">
-      <option value="0">Sleep: off</option><option value="15">15 min</option>
-      <option value="30">30 min</option><option value="60">60 min</option>
-    </select>
+    <button id="fsBtn" title="Fullscreen player"
+      aria-label="Fullscreen player">⛶</button>
   </div>
   <div id="seekRow"><span id="cur">0:00</span>
     <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Seek">
@@ -364,7 +388,7 @@ let queue = [], queuePos = -1, shuffle = false, repeat = 0; // 0 off 1 all 2 one
 // playing queue.
 let listCtx = {q:'', folder:'', favOnly:false}, listGen = 0;
 let queueCtx = null;
-let current = null, errorStreak = 0, sleepTimer = null;
+let current = null, errorStreak = 0;
 // iOS background playback, round 2 (v1.2.10, Andrew's Maps/watch test
 // Dec 15, 2026): round 1 (v1.2.6) preloaded the next track into a
 // SECOND audio element that was never played, then threw that buffer
@@ -956,10 +980,35 @@ $('repeatBtn').onclick=e=>{ repeat=(repeat+1)%3;
   e.currentTarget.textContent=repeat===2?'🔂':'🔁';
   toast(['Repeat Off','Repeat All','Repeat One'][repeat], 1400);
   if (current) prepareUpcoming(); };
-$('sleep').onchange=e=>{ clearTimeout(sleepTimer);
-  const mins=+e.target.value;
-  if (mins){ sleepTimer=setTimeout(()=>{ wantPlaying=false; pendingPlay=false; audio.pause(); toast('Sleep timer: paused'); },
-    mins*60000); toast('Sleeping in '+mins+' minutes'); } };
+// Fullscreen toggle (v1.2.74): CSS full-tab overlay always;
+// native Fullscreen API on top where available. Esc exits
+// either path (fullscreenchange syncs the class back off).
+function setFullPlayer(on){
+  document.body.classList.toggle('fullplayer', on);
+  $('fsBtn').textContent = on ? '✕' : '⛶';
+  $('fsBtn').title = on ? 'Exit fullscreen' : 'Fullscreen player';
+  $('fsBtn').setAttribute('aria-label', $('fsBtn').title);
+}
+$('fsBtn').onclick=()=>{
+  const on = !document.body.classList.contains('fullplayer');
+  setFullPlayer(on);
+  try {
+    if (on && document.documentElement.requestFullscreen)
+      document.documentElement.requestFullscreen().catch(()=>{});
+    else if (!on && document.fullscreenElement)
+      document.exitFullscreen().catch(()=>{});
+  } catch(e){}
+};
+document.addEventListener('fullscreenchange',()=>{
+  if (!document.fullscreenElement &&
+      document.body.classList.contains('fullplayer'))
+    setFullPlayer(false);
+});
+document.addEventListener('keydown', e=>{
+  if (e.key === 'Escape' &&
+      document.body.classList.contains('fullplayer'))
+    setFullPlayer(false);
+});
 audio.addEventListener('play',()=>{ $('playBtn').textContent='⏸';
   setPlaybackState('playing'); updatePositionState(); });
 audio.addEventListener('canplay',()=>{

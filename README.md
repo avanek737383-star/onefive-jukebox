@@ -46,7 +46,7 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   MP3 on the fly with ffmpeg. Those tracks cannot seek; everything
   else (MP3/M4A/FLAC/WAV) streams natively.
 - Phone-first UI: search, folder shelves, shuffle-all, favorites and
-  recently-played (localStorage), sleep timer, repeat modes, and
+  recently-played (localStorage), fullscreen player, repeat modes, and
   Media Session metadata/handlers so lock-screen controls work.
   Installable to the Home Screen (standalone manifest) for background
   playback outside the Service Launcher viewer.
@@ -86,7 +86,7 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
   mid-song errors recover instead of skipping, Media Session
   playback/position state is kept truthful, and playback resumes
   on return to the page if iOS paused it unasked. Explicit pauses
-  (button, lock screen, sleep timer) are never overridden.
+  (button, lock screen) are never overridden.
 - Folder dropdown (v1.2.7): the top Shuffle button and the
   horizontally-scrolling folder chips became one dropdown beside
   search — All songs and Favorites first, then every folder
@@ -727,3 +727,7 @@ Andrew's personal library, for Andrew's devices only.
   fallback and handlers re-bound on every play/pause transition,
   so macOS routes Pixel Buds / media keys to the Jukebox tab
   instead of opening Apple Music (Andrew, Dec 16, 2026).
+  The Sleep control was replaced by a fullscreen / full-tab
+  player button: album art pops big, controls move up and grow
+  (clutch on mobile), same player element so nothing restarts;
+  native Fullscreen API where available, CSS overlay on iPhone.

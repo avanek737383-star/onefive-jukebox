@@ -1122,6 +1122,14 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"function setMediaMetadata(t)", body)
         self.assertIn(b"setMediaMetadata(t); bindMediaSession();", body)
         self.assertIn(b"audio.addEventListener('pause', bindMediaSession);", body)
+        # Fullscreen player replaces Sleep (v1.2.74): same #player
+        # expands full-viewport (iPhone-safe CSS overlay) with
+        # native Fullscreen API layered where available; Esc exits.
+        self.assertNotIn(b'id="sleep"', body)
+        self.assertIn(b'id="fsBtn"', body)
+        self.assertIn(b"body.fullplayer #player", body)
+        self.assertIn(b"requestFullscreen", body)
+        self.assertIn(b"function setFullPlayer(on)", body)
         self.assertIn("\\u00b7 looping".encode(), body)
         self.assertIn(b"pos = queuePos; // one-song queue", body)
         self.assertIn(b"if (sameTrack){ try { audio.currentTime = 0;",
