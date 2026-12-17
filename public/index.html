@@ -626,14 +626,21 @@ function updateQueueInfo(){
     ? 'Queue: ' + queueLabel() + ' · ' + (queuePos+1) + ' of ' + queue.length
     : '';
 }
-// A search queue autoplays through its results and wraps to the top
-// instead of stopping at the last result (Spotify-style): A B C
-// A B C. A ONE-result search is the same rule at queue length 1 --
-// it loops that song ad infinitum (Andrew, Dec 16, 2026, after
-// "crisp" handed off to an unrelated Smash track). Folder / All /
-// Favorites queues still stop at the end unless Repeat All.
+// Every queue wraps to the top instead of stopping at the last
+// track (Spotify-style): A B C A B C. Search queues got this first
+// (Andrew, Dec 16, 2026, after "crisp" handed off to an unrelated
+// Smash track; a ONE-result search is the same rule at queue
+// length 1 -- it loops that song ad infinitum). Folder / All /
+// Favorites queues joined them the same evening, after Christmas
+// Mix III stopped dead at Wizards in Winter, 66 of 66, instead of
+// cycling back to Silent Night. Wrapping is now unconditional:
+// Repeat Off and Repeat All both wrap (Repeat All is simply the
+// default behavior, kept as a visible toggle state), and only
+// Repeat One changes anything -- it loops the single track.
+// Shuffle still picks a random next track regardless of position,
+// and playAt's modulo makes manual Next/Previous wrap too.
 function queueWraps(){
-  return queue.length > 0 && (repeat === 1 || !!(queueCtx && queueCtx.q));
+  return queue.length > 0;
 }
 function setPlaybackState(state){
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = state;

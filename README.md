@@ -708,3 +708,14 @@ Andrew's personal library, for Andrew's devices only.
   (true peak under -0.6 dB, no clipping), and stream URLs /
   blob keys now carry size+mtime so an in-place file replace
   is heard immediately.
+
+- All queues wrap (v1.2.73): folder, All Songs, and Favorites
+  queues now cycle back to the top at the end like search queues
+  already did (Andrew, Dec 16, 2026, after Christmas Mix III
+  stopped at Wizards in Winter, 66 of 66, instead of returning
+  to Silent Night). Wrapping is unconditional -- Repeat Off and
+  Repeat All both wrap, Repeat One still loops the single track,
+  shuffle still picks a random next track, and manual
+  Next/Previous wrap via playAt's modulo. prepareUpcoming
+  preloads track 0 while the last track plays, so the wrap is
+  seamless screen-off.

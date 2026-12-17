@@ -1093,7 +1093,8 @@ class JukeboxTest(unittest.TestCase):
         # Search autoplay (v1.2.13): queue snapshots the tapped
         # list's context (listCtx carried per row, listGen discards
         # stale loads), search queues wrap to the top instead of
-        # stopping (queueWraps), and the player shows the queue
+        # stopping (queueWraps; folder/All/Favorites joined in
+        # v1.2.73), and the player shows the queue
         # source + position (#nowQueue).
         self.assertIn(b'id="nowQueue"', body)
         self.assertIn(b"let listCtx", body)
@@ -1106,7 +1107,7 @@ class JukeboxTest(unittest.TestCase):
         # 1, the queue line says looping, and replaying the same
         # src rewinds explicitly.
         self.assertNotIn(b"queueAutoplay", body)
-        self.assertIn(b"queue.length > 0 && (repeat === 1", body)
+        self.assertIn(b"return queue.length > 0;", body)  # v1.2.73: all queues wrap
         self.assertIn("\\u00b7 looping".encode(), body)
         self.assertIn(b"pos = queuePos; // one-song queue", body)
         self.assertIn(b"if (sameTrack){ try { audio.currentTime = 0;",
