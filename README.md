@@ -11,6 +11,17 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Portrait play button + first-song percent (v1.2.77, Dec 17,
+  2026): fullscreen controls were wider than a phone, so flexbox
+  squeezed the play button into a tall oval; controls no longer
+  flex-shrink and fullscreen sizes scale with viewport width,
+  keeping the button a true circle. Starting a song from nothing
+  playing now shows the loading pill with the real buffered
+  percent (buffered end / duration, capped 99) until playback
+  actually starts -- streaming stays synchronous for iOS autoplay.
+  Expanded player hides the launcher Awake/X overlay and swaps
+  in its own exit X in the same spot; tapping it returns to the
+  normal list view instead of closing the service.
 - One truthful loader (v1.2.76, Dec 17, 2026): opening via Service Launcher showed two percentages (launcher overlay, then library loader). Embedded, Jukebox hides its own overlay and reports real boot stages (10/55/90, ready at library on screen) to the launcher's single overlay; direct open uses same stages, no random ease.
 - Files are served **in place** from
   `/media/onefive/00. All Music Playlists Revamped LOCAL` — nothing is

@@ -981,7 +981,7 @@ class JukeboxTest(unittest.TestCase):
         # ending mid-load must not auto-advance past the tap.
         self.assertIn(b'id="nextLoad"', body)
         self.assertIn(b"function loadThenPlay(t, data)", body)
-        self.assertIn(b"function showNextLoad(t, pct)", body)
+        self.assertIn(b"function showNextLoad(t, pct, verb)", body)
         self.assertIn(b"function cancelPendingLoad()", body)
         self.assertIn(b"r.body.getReader()", body)
         self.assertIn(b"Math.min(99, Math.floor(100 * received / total))",
@@ -1757,6 +1757,25 @@ class JukeboxTest(unittest.TestCase):
             src = "/" + icon["src"].split("?")[0]
             status, _, _ = self.get(src)
             self.assertEqual(status, 200, src)
+
+    def test_portrait_circle_and_first_load_percent(self):
+        # v1.2.77: fullscreen row wider than phone squeezed playBtn
+        # into an oval; first song from silence had no percent.
+        html=(pathlib.Path(__file__).parent/'public/index.html').read_text()
+        self.assertIn("#controls > * { flex:0 0 auto; }",html)
+        self.assertIn("aspect-ratio:1",html)
+        self.assertIn("width:min(88px,19.5vw)",html)
+        self.assertIn("min-width:min(64px,13.8vw)",html)
+        self.assertIn("function startFirstLoad(t)",html)
+        self.assertIn("audio.buffered.end(i)",html)
+        self.assertIn("Math.min(99, Math.floor(100 * end / dur))",html)
+        self.assertIn("showNextLoad(current, pct, 'Buffering')",html)
+        self.assertIn("(wasPaused || !hadCurrent) && !fromBlob && !sameTrack",html)
+        self.assertIn("audio.addEventListener('progress', updateFirstLoad)",html)
+        self.assertIn("recovering=false; stopFirstLoad();",html)
+        self.assertIn("type:'launcher-overlay'",html)
+        self.assertIn("service:'jukebox', hidden:!!on",html)
+        self.assertIn("body.fullplayer #fsBtn",html)
 
     def test_one_truthful_loader(self):
         # v1.2.76: embedded hides own overlay, reports real stages
