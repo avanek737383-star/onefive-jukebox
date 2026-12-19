@@ -299,6 +299,17 @@ DISPLAY_OVERRIDES = {
     # "Super mario Odyssey". Keep both; differentiate the
     # second with the "(OST 2)" suffix from its own filename
     # so the pair never reads as one track listed twice.
+    # Super Mario Run OST (Andrew, Dec 19, 2026): joined FLAC
+    # tagged title "Mix by audio-joiner.com", no artist; art correct.
+    # Girl Like You (Andrew, Dec 19, 2026): filename/duration
+    # 3:13 identify it; tags wrongly say You’re the Love...
+    ("Austins, Daves, Forrest Gump OST CDs", "Girl Like You.mp3"):
+        {"title": "Girl Like You", "artist": "Jason Aldean",
+         "album": "Rearview Town", "album_artist": "Jason Aldean"},
+    ("VGM - Full", "Super Mario Run OST.flac"):
+        {"title": "Super Mario Run OST",
+         "artist": "Nintendo", "album": "Super Mario Run",
+         "album_artist": "Nintendo"},
     ("VGM - Full", "Super mario Odyssey - OST 2.mp3"):
         {"title": "Super Mario Odyssey OST (OST 2)",
          "artist": "Nintendo", "album": ""},
@@ -1018,6 +1029,11 @@ def read_tags(track):
     if meta.get("title"):
         meta["title"] = re.sub(r"^(?:0\d|\d+\s*-)\s+", "",
                                meta["title"]).strip() or meta["title"]
+    # Joiner/converter junk titles are not song names; dropping
+    # lets filename inference (scan_library) stand.
+    if re.fullmatch(r"(?i)mix by [\w.-]+\.(?:com|net|org)",
+                    meta.get("title", "").strip()):
+        meta.pop("title", None)
     override = DISPLAY_OVERRIDES.get(
         (track.get("folder", ""), track.get("filename", "")))
     if override:

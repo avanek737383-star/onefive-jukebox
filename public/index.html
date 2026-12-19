@@ -627,7 +627,7 @@ function resetList(){
   offset=0; favTracks=null; pageLoading=false;
   $('fuzzyNote').hidden = true;
   $('empty').hidden = true;
-  $('list').innerHTML=''; loadPage(listGen, listCtx);
+  $('list').innerHTML=''; window.scrollTo(0,0); loadPage(listGen, listCtx);
 }
 $('more').onclick=()=>loadPage(listGen, listCtx);
 let searchTimer;
