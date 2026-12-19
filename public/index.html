@@ -817,7 +817,7 @@ function prepareUpcoming(){
     if (blobCache.has(blobKey(t))){ upcomingReady = true; pruneBlobs(); return; }
     // Transcoded formats arrive as 192k MP3 whatever the source size;
     // native files over the cap keep the network-URL fallback.
-    const transcoded = /\.(wma|opus|ogg)$/.test(t.ext || '');
+    const transcoded = /\.(wma|opus|ogg|flac|wav)$/.test(t.ext || '');
     if (!transcoded && t.size && t.size > BLOB_MAX_BYTES) return;
     fetch(streamUrl(t),
           ctrl ? {signal: ctrl.signal} : undefined)
@@ -899,7 +899,7 @@ async function loadThenPlay(t, data){
     const r = await fetch(streamUrl(t),
                           ctrl ? {signal: ctrl.signal} : undefined);
     if (!r.ok) throw new Error(r.status);
-    const transcoded = /\.(wma|opus|ogg)$/.test(t.ext || '');
+    const transcoded = /\.(wma|opus|ogg|flac|wav)$/.test(t.ext || '');
     let total = +r.headers.get('content-length') || 0;
     if (!total && transcoded && t.duration)
       total = Math.round(t.duration * 24000); // 192 kbps MP3
@@ -1182,7 +1182,7 @@ audio.addEventListener('error',()=>{
     blobRetriedFor = current.id; dropBlob(blobKey(current));
     audio.src = streamUrl(current); tryPlay(true); return; }
   // A mid-song network drop is a stall to recover from, not a bad file.
-  if (wantPlaying && audio.currentTime > 5 && stallRetries < 2){ recoverStall(); return; }
+  if (wantPlaying && stallRetries < 2){ recoverStall(); return; }
   if (++errorStreak>5){ wantPlaying=false; setPlaybackState('paused');
     toast('Several tracks failed — stopping'); return; }
   toast('That file would not play, skipping');
@@ -1281,6 +1281,9 @@ seekEl.addEventListener('change', ()=>{
   if (isFinite(audio.duration) && audio.duration){
     audio.currentTime = Math.min(target, audio.duration);
     lastTime = audio.currentTime; lastProgressAt = Date.now();
+    // Seeking a stalled/paused-but-wanted stream (seek to 0 after
+    // the 17s stall, Dec 19, 2026) must actually resume playback.
+    if (wantPlaying && audio.paused) tryPlay(true);
     $('cur').textContent = fmt(audio.currentTime);
     updatePositionState();
   } else restoreSeekUi();

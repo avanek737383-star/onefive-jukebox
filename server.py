@@ -49,8 +49,14 @@ TRANSCODE_CACHE_DIR = os.environ.get(
 _TRANSCODE_BUILDING = set()
 _TRANSCODE_LOCK = threading.Lock()
 AUDIO_EXTS = {".mp3", ".m4a", ".flac", ".wav", ".ogg", ".opus", ".wma", ".aac"}
-# Formats iOS Safari cannot play natively: transcode to MP3 on the fly.
-TRANSCODE_EXTS = {".wma", ".opus", ".ogg"}
+# Formats iOS Safari cannot play natively, plus lossless FLAC/WAV:
+# a 4:14 FLAC is 30 MB at ~968 kbps, so the tap-to-play blob
+# download crawled (29% pill, stall at 17s, seek-to-0 dead,
+# Andrew Dec 19, 2026, You're to Blame). 192k MP3 is 5.9 MB.
+TRANSCODE_EXTS = {".wma", ".opus", ".ogg", ".flac", ".wav"}
+# Lossless is on-demand only: 424 FLACs must not all transcode
+# at startup and hammer the NUC for hours.
+WARM_TRANSCODE_EXTS = {".wma", ".opus", ".ogg"}
 SKIP_DIRS = {"Quarantine 2", "_quarantine_dupes", "$RECYCLE.BIN", "System Volume Information"}
 # Whitelisted static assets (favicon / install icons), path -> (file, type).
 STATIC_FILES = {
@@ -2235,7 +2241,7 @@ def warm_transcodes():
     """Pre-transcode every Opus/Ogg/WMA track sequentially at
     startup (~22 tracks) so Andrew never hits the live pipe."""
     todo = sorted((tr for tr in list(TRACKS.values())
-                   if tr["ext"] in TRANSCODE_EXTS),
+                   if tr["ext"] in WARM_TRANSCODE_EXTS),
                   key=lambda tr: tr.get("size") or 0)
     done = 0
     for tr in todo:
