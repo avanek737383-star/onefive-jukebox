@@ -1789,5 +1789,22 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn("bootStage(90",html)
 
 
+    def test_art_audit_dec19(self):
+        # Super Bass / Kelly overrides, Gemini generated covers,
+        # title-only art path.
+        o=server.DISPLAY_OVERRIDES
+        self.assertEqual(o[("PVIII - S","07 Superbass.m4a")]["artist"],"Nicki Minaj")
+        k=o[("PVIII - S","Kelly Clarkson - My Life Would Suck Without You.mp3")]
+        self.assertEqual(k["title"],"My Life Would Suck Without You")
+        self.assertTrue(k["replace_art"])
+        g={"folder":"Study Music XII.VIII","filename":"EDM__Midnight_Alibi_20.mp3","artist":"Andrew Van Ek & Gemini AI","title":"Midnight Alibi 20","art":False}
+        self.assertTrue(server.is_ai_track(g))
+        self.assertTrue(server.uses_generated_ai_cover(g))
+        self.assertIn("Midnight Alibi",server.ai_cover_svg(g))
+        t={"title":"Grenade","artist":"","duration":222.0}
+        self.assertTrue(server.enriched_art_path(t).endswith(".jpg"))
+        self.assertEqual(server.ART_MISS_VERSION,"6")
+
+
 if __name__ == "__main__":
     unittest.main()

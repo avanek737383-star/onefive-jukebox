@@ -306,6 +306,20 @@ DISPLAY_OVERRIDES = {
     ("Austins, Daves, Forrest Gump OST CDs", "Girl Like You.mp3"):
         {"title": "Girl Like You", "artist": "Jason Aldean",
          "album": "Rearview Town", "album_artist": "Jason Aldean"},
+    # Super Bass (Andrew, Dec 19, 2026): no album tag and artist
+    # misspelled "Niki Minaj", so art lookup could never match.
+    ("PVIII - S", "07 Superbass.m4a"):
+        {"title": "Super Bass", "artist": "Nicki Minaj",
+         "album": "Pink Friday", "album_artist": "Nicki Minaj"},
+    # Kelly Clarkson (Andrew, Dec 19, 2026): tags say "I Do Not
+    # Hook Up (instrumental version)" but the audio has vocals;
+    # filename, provenance and 3:29 duration identify it as
+    # My Life Would Suck Without You. replace_art drops the
+    # wrong embedded single cover for the real album cover.
+    ("PVIII - S", "Kelly Clarkson - My Life Would Suck Without You.mp3"):
+        {"title": "My Life Would Suck Without You",
+         "artist": "Kelly Clarkson", "album": "All I Ever Wanted",
+         "album_artist": "Kelly Clarkson", "replace_art": True},
     ("VGM - Full", "Super Mario Run OST.flac"):
         {"title": "Super Mario Run OST",
          "artist": "Nintendo", "album": "Super Mario Run",
@@ -875,6 +889,26 @@ def scan_library():
             except OSError:
                 continue
             title, artist = guess_title_artist(name)
+            if folder == "Study Music XII.VIII" and re.match(
+                    r"(?i)(EDM|SCORE)__", name):
+                # Andrew's Gemini pipeline songs (1,451 audited
+                # Dec 19, 2026): no tags at all, so they showed
+                # raw EDM__/SCORE__ titles, no artist, no art.
+                title = re.sub(r"(?i)^(EDM|SCORE)__", "",
+                               os.path.splitext(name)[0])
+                title = title.replace("_", " ").strip()
+                artist = "Andrew Van Ek & Gemini AI"
+            elif not artist and len(parts) in (3, 4):
+                # Artist-folder shelves (PVIII - S/George Strait/
+                # Unknown Album/...): the parent folder is the
+                # artist the tags lost. Generic buckets excluded.
+                parent = parts[-2]
+                if parent.lower() not in (
+                        "unknown artist", "unknown album", "trnsfr",
+                        "compilations", "sample music", "limewire",
+                        "saved", "new", "heyboer music lib",
+                        folder.lower()):
+                    artist = parent
             tid = track_id(rel)
             tracks[tid] = {
                 "id": tid, "rel": rel, "path": full, "folder": folder,
@@ -1027,18 +1061,25 @@ def read_tags(track):
     # song name; real numeric titles ("21 Guns", "15 Minutes")
     # have no leading zero / dash and are preserved.
     if meta.get("title"):
-        meta["title"] = re.sub(r"^(?:0\d|\d+\s*-)\s+", "",
+        meta["title"] = re.sub(r"^(?:0\d\s*-|0\d|\d+\s*-)\s+", "",
                                meta["title"]).strip() or meta["title"]
     # Joiner/converter junk titles are not song names; dropping
     # lets filename inference (scan_library) stand.
     if re.fullmatch(r"(?i)mix by [\w.-]+\.(?:com|net|org)",
                     meta.get("title", "").strip()):
         meta.pop("title", None)
+    if track.get("folder") == "Study Music XII.VIII" and re.match(
+            r"(?i)(EDM|SCORE)__", track.get("filename", "")):
+        meta["title"] = re.sub(
+            r"(?i)^(EDM|SCORE)__", "",
+            os.path.splitext(track["filename"])[0]).replace(
+                "_", " ").strip()
+        meta["artist"] = "Andrew Van Ek & Gemini AI"
     override = DISPLAY_OVERRIDES.get(
         (track.get("folder", ""), track.get("filename", "")))
     if override:
         meta.update(override)
-    meta["v"] = 6
+    meta["v"] = 7
     return {k: v for k, v in meta.items() if v not in ("", None, False)}
 
 
@@ -1072,6 +1113,11 @@ def cache_usable(cached, track):
     # v5 added the embedded-art hash; AI tracks cached before it
     # must re-read so shared Suno Sessions covers are recognised
     # (and genuine one-off AI covers kept).
+    if re.match(r"^0\d\s*-\s+", meta.get("title", "")):
+        return False
+    if meta.get("v", 0) < 7 and re.match(
+            r"(?i)(EDM|SCORE)__", track.get("filename", "")):
+        return False
     if meta.get("v", 0) < 5 and is_ai_track(
             {"artist": meta.get("artist", "")}):
         return False
@@ -1089,6 +1135,11 @@ def enriched_art_path(track):
     if compilation_album(track) and not track.get("replace_art"):
         album = ""  # key by song, never by compilation sleeve
     if not artist:
+        if track.get("title") and track.get("duration"):
+            ident = (f"titleonly|{norm_text(track['title'])}|"
+                     f"{round(track['duration'])}")
+            key = hashlib.sha1(ident.encode()).hexdigest()[:20]
+            return os.path.join(ART_CACHE_DIR, key + ".jpg")
         return None
     if album:
         ident = f"{norm_text(primary_artist(artist))}|{norm_album(album)}"
@@ -1186,7 +1237,12 @@ def fetch_album_art(track):
     if is_generic_artist(artist):
         artist = track.get("artist", "")
     artist = primary_artist(artist)
+    artist = {"rhianna": "Rihanna", "niki minaj": "Nicki Minaj",
+              "boys ii men": "Boyz II Men",
+              "greenday": "Green Day"}.get(artist.lower(), artist)
     album = track.get("album", "")
+    if album.lower() in ("not found", "<undefined>", "unknown album"):
+        album = ""
     if vgm_art_key(track):
         return fetch_vgm_art(track)
     if compilation_album(track) and not track.get("replace_art"):
@@ -1195,12 +1251,41 @@ def fetch_album_art(track):
     if artist and album:
         url = choose_artwork(
             _itunes_search(f"{artist} {album}", "album"), artist, album=album)
+    if not url and artist and album and track.get("title"):
+        # Album absent from album search (Breaking Benjamin
+        # "Ember") still appears as a song result's collection.
+        url = choose_artwork(
+            _itunes_search(f"{artist} {track['title']}", "song"),
+            artist, album=album)
     if not url and artist and track.get("title"):
         title = re.sub(r"\s*\(feat\..*?\)\s*$", "", track["title"],
                        flags=re.IGNORECASE)
         url = choose_artwork(
             _itunes_search(f"{artist} {title}", "song"),
             artist, title=title)
+    if not url and not artist and track.get("title") \
+            and track.get("duration"):
+        # No artist anywhere: exact title + duration (within
+        # 2.5s) on iTunes is a confident identification
+        # (Grenade, E.T., American Honey...). Ambiguous
+        # multi-artist matches stay missing rather than wrong.
+        title = re.sub(r"^\d+\s*-\s+", "", track["title"])
+        title = re.sub(r"_\d+$", "", title)
+        hits = {}
+        for result in _itunes_search(title, "song"):
+            if norm_title_relaxed(result.get("trackName", "")).replace(
+                    " ", "") != norm_title_relaxed(title).replace(
+                    " ", ""):
+                continue
+            millis = result.get("trackTimeMillis") or 0
+            if abs(millis / 1000 - track["duration"]) > 2.5:
+                continue
+            art = result.get("artworkUrl100") or ""
+            if art:
+                hits[result.get("artistName", "")] = re.sub(
+                    r"/\d+x\d+bb\.", "/600x600bb.", art)
+        if len(hits) == 1:
+            url = next(iter(hits.values()))
     if not url:
         return b""
     req = urllib.request.Request(
@@ -1438,7 +1523,11 @@ def is_ai_track(track):
     rips stamped album-artist "Suno AI" resolve to their composer
     in read_tags, so they are not claimed here."""
     artist = (track.get("artist") or "").strip().lower()
-    return "suno ai" in artist or artist == "andrewdabeast25"
+    if "suno ai" in artist or "gemini ai" in artist \
+            or artist == "andrewdabeast25":
+        return True
+    return track.get("folder") == "Study Music XII.VIII" and bool(
+        re.match(r"(?i)(EDM|SCORE)__", track.get("filename", "")))
 
 
 def uses_generated_ai_cover(track):
@@ -1860,7 +1949,7 @@ def ai_cover_png(track):
 
 # Negative-cache version: bump when the artwork matcher improves
 # so old misses are retried once instead of waiting out 30 days.
-ART_MISS_VERSION = "4"
+ART_MISS_VERSION = "6"
 
 
 def enrich_art():
@@ -1908,6 +1997,12 @@ def enrich_art():
             pass
         try:
             data = fetch_album_art(group[0])
+            if not data:
+                # iTunes throttling returns empty results under
+                # load; one retry keeps a real cover from being
+                # negative-cached for 30 days (Jimmy Buffett).
+                time.sleep(5.0)
+                data = fetch_album_art(group[0])
         except Exception:
             # A lookup error (e.g. iTunes 403 rate-limit, seen Dec 15,
             # 2026) is not a no-match: do not negative-cache it for
@@ -1933,7 +2028,7 @@ def enrich_art():
                     fh.write(ART_MISS_VERSION)
             except OSError:
                 pass
-        time.sleep(1.0)   # stay polite with the lookup service
+        time.sleep(2.0)   # stay polite with the lookup service
     with LOCK:
         ENRICH_STATE["missing"] = sum(
             1 for t in TRACKS.values() if not t.get("art"))
