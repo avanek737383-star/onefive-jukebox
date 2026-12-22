@@ -897,7 +897,7 @@ async function loadThenPlay(t, data){
   // memory; the contention crackled locked playback). The
   // 160 MB blob cap below only applied AFTER the download.
   const transcoded0 = /\.(wma|opus|ogg|flac|wav)$/.test(t.ext || '');
-  if (!transcoded0 && t.size && t.size > 160 * 1024 * 1024){
+  if (!transcoded0 && !t.loop && t.size && t.size > 160 * 1024 * 1024){
     commit(); return;
   }
   showNextLoad(t, 0);
@@ -1017,6 +1017,7 @@ function playTrack(t, keepErrorStreak){
   // volume buttons look dead until the page is foregrounded
   // (Andrew, Dec 21, 2026). No Web Audio gain anywhere.
   audio.volume = 1; if (!unlocking) audio.muted = false;
+  audio.loop = !!t.loop; // sleep-noise seamless loop file
   audio.src = blobCache.get(blobKey(t)) || streamUrl(t);
   if ((wasPaused || !hadCurrent) && !fromBlob && !sameTrack)
     startFirstLoad(t);

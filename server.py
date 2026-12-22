@@ -63,7 +63,15 @@ TRANSCODE_EXTS = {".wma", ".opus", ".ogg", ".flac", ".wav"}
 # until the derived file lands, the original streams as before.
 LONG_TRACK_MIN_SECONDS = 2 * 3600
 LONG_TRACK_MIN_BYTES = 100 * 1024 * 1024
-LONG_TRACK_BITRATE = "96k"
+LONG_TRACK_BITRATE = "128k"
+# Derived file is a 30-minute seamless loop, not a full-length
+# re-encode: 24 h at 96k would take ~100 min to build on this
+# NUC (measured Dec 21, 2026) and still be 1 GB to stream. A
+# 30-min 128k loop is ~29 MB -- small enough for the client's
+# blob cache, so locked playback needs no network at all.
+# 10 s crossfade makes the loop point inaudible in noise.
+LONG_LOOP_SECONDS = 1800
+LONG_LOOP_XFADE = 10
 # Lossless is on-demand only: 424 FLACs must not all transcode
 # at startup and hammer the NUC for hours.
 WARM_TRANSCODE_EXTS = {".wma", ".opus", ".ogg"}
@@ -2355,6 +2363,9 @@ def public_track(t):
     # shared embedded cover used to; art_v busts the browser's
     # day-long art cache so the new cover shows immediately.
     # Compilation-sleeve replacements get their own buster.
+    # Long sleep tracks serve a 30-min seamless loop; client
+    # sets audio.loop so it plays all night from one small file.
+    out["loop"] = is_long_track(t) and t.get("ext") not in TRANSCODE_EXTS
     out["art_v"] = (AI_COVER_VERSION
                     if uses_generated_ai_cover(t)
                     else "c1" if needs_real_art(t)
@@ -2603,8 +2614,44 @@ def is_long_track(track):
             and (track.get("size") or 0) >= LONG_TRACK_MIN_BYTES)
 
 
+def build_long_loop(track, dest):
+    """30-minute seamless loop from the head of a long track.
+
+    Filter graph: take L+xf seconds, split; main = [xf, L+xf],
+    head = [0, xf]; acrossfade(main, head, xf) ends blended
+    back into the head, so looping the file is continuous --
+    no click/pop at the seam, which is the whole point for
+    sleep noise. Original file untouched."""
+    os.makedirs(TRANSCODE_CACHE_DIR, exist_ok=True)
+    tmp = f"{dest}.tmp-{os.getpid()}-{threading.get_ident()}"
+    L, xf = LONG_LOOP_SECONDS, LONG_LOOP_XFADE
+    filt = (f"[0:a]atrim=0:{L + xf},asetpts=PTS-STARTPTS,asplit=2[a][b];"
+            f"[a]atrim={xf}:{L + xf},asetpts=PTS-STARTPTS[main];"
+            f"[b]atrim=0:{xf},asetpts=PTS-STARTPTS[head];"
+            f"[main][head]acrossfade=d={xf}:c1=tri:c2=tri[out]")
+    try:
+        proc = subprocess.run(
+            ["ffmpeg", "-v", "error", "-y", "-i", track["path"],
+             "-filter_complex", filt, "-map", "[out]",
+             "-codec:a", "libmp3lame", "-b:a", LONG_TRACK_BITRATE,
+             "-f", "mp3", tmp],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            timeout=1800)
+        if proc.returncode == 0 and os.path.isfile(tmp) \
+                and os.path.getsize(tmp) > 0:
+            os.replace(tmp, dest)
+            return True
+    except Exception:
+        pass
+    try:
+        os.unlink(tmp)
+    except OSError:
+        pass
+    return False
+
+
 def ensure_long_track_async(track):
-    """Cached 96 kbps derived MP3 for a long track, or None while
+    """Cached seamless-loop derived MP3 for a long track, or None while
     it builds (caller serves the original meanwhile). Keyed like
     transcodes but with a distinct suffix so the 192k cache and
     the sleep cache never collide."""
@@ -2613,7 +2660,7 @@ def ensure_long_track_async(track):
     except OSError:
         return None
     key = hashlib.sha256(
-        f"long96|{track['id']}|{st.st_size}|{st.st_mtime_ns}".encode()
+        f"longloop128|{track['id']}|{st.st_size}|{st.st_mtime_ns}".encode()
     ).hexdigest()[:24]
     dest = os.path.join(TRANSCODE_CACHE_DIR, key + ".mp3")
     if os.path.isfile(dest):
@@ -2624,10 +2671,8 @@ def ensure_long_track_async(track):
         _TRANSCODE_BUILDING.add(dest)
     def build():
         try:
-            # nice: a 24-hour encode must not starve the gateway
-            # or the SMS loop sharing this NUC.
             os.nice(10)
-            build_transcode(track, dest, LONG_TRACK_BITRATE)
+            build_long_loop(track, dest)
         finally:
             with _TRANSCODE_LOCK:
                 _TRANSCODE_BUILDING.discard(dest)

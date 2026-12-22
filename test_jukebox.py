@@ -1896,7 +1896,7 @@ class JukeboxTest(unittest.TestCase):
     def test_long_track_sleep_stream_dec21(self):
         # v1.2.82 (Andrew, Dec 21, 2026): "white noise 24 hrs"
         # (3.3 GB, 320 kbps) crackled locked. Long+heavy native
-        # tracks serve a cached 96 kbps derived MP3; the client
+        # tracks serve a cached seamless-loop derived MP3; the client
         # must never blob-download a giant file (the 160 MB cap
         # used to apply only after the download finished).
         self.assertTrue(server.is_long_track(
@@ -1917,7 +1917,7 @@ class JukeboxTest(unittest.TestCase):
         import hashlib
         st = os.stat(src)
         key = hashlib.sha256(
-            f"long96|{track['id']}|{st.st_size}|{st.st_mtime_ns}"
+            f"longloop128|{track['id']}|{st.st_size}|{st.st_mtime_ns}"
             .encode()).hexdigest()[:24]
         with open(os.path.join(server.TRANSCODE_CACHE_DIR,
                                key + ".mp3"), "wb") as fh:
@@ -1943,6 +1943,9 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn("t.size > 160 * 1024 * 1024", html)
         self.assertIn("received > 160 * 1024 * 1024", html)
         self.assertIn("audio.volume = 1", html)
+        self.assertIn("audio.loop = !!t.loop", html)
+        pub = server.public_track(track)
+        self.assertTrue(pub["loop"])
         self.assertNotIn("AudioContext", html)
         self.assertNotIn("createMediaElementSource", html)
 
