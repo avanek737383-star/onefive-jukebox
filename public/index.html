@@ -891,6 +891,15 @@ async function loadThenPlay(t, data){
     if (queuePos < 0){ queue.unshift(t.id); queuePos = 0; }
     playTrack(t);
   };
+  // Giant/long tracks stream, never blob-download (Andrew,
+  // Dec 21, 2026: tapping "white noise 24 hrs" -- 3.3 GB --
+  // while a song played tried to pull the whole file into JS
+  // memory; the contention crackled locked playback). The
+  // 160 MB blob cap below only applied AFTER the download.
+  const transcoded0 = /\.(wma|opus|ogg|flac|wav)$/.test(t.ext || '');
+  if (!transcoded0 && t.size && t.size > 160 * 1024 * 1024){
+    commit(); return;
+  }
   showNextLoad(t, 0);
   if (blobCache.has(blobKey(t))){ // already downloaded: flash 100, switch
     showNextLoad(t, 100); setTimeout(commit, 300); return;
@@ -914,6 +923,10 @@ async function loadThenPlay(t, data){
         if (done) break;
         chunks.push(value); received += value.length;
         if (stale()){ try { reader.cancel(); } catch(e){} return; }
+        if (!transcoded && received > 160 * 1024 * 1024){
+          try { reader.cancel(); } catch(e){}
+          commit(); return; // stream it; do not hold it in RAM
+        }
         if (total) showNextLoad(t,
           Math.min(99, Math.floor(100 * received / total)));
       }
@@ -998,6 +1011,12 @@ function playTrack(t, keepErrorStreak){
   clearUpcoming();
   // Same element, prefetched blob when we have it: this synchronous
   // src+play() pair is the whole background-advance mechanism.
+  // Native element only, volume pinned at 1 and unmuted: iOS
+  // ignores element volume for hardware/lock-screen controls,
+  // and a leftover mute from the unlock clip would make the
+  // volume buttons look dead until the page is foregrounded
+  // (Andrew, Dec 21, 2026). No Web Audio gain anywhere.
+  audio.volume = 1; if (!unlocking) audio.muted = false;
   audio.src = blobCache.get(blobKey(t)) || streamUrl(t);
   if ((wasPaused || !hadCurrent) && !fromBlob && !sameTrack)
     startFirstLoad(t);

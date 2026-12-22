@@ -54,6 +54,16 @@ AUDIO_EXTS = {".mp3", ".m4a", ".flac", ".wav", ".ogg", ".opus", ".wma", ".aac"}
 # download crawled (29% pill, stall at 17s, seek-to-0 dead,
 # Andrew Dec 19, 2026, You're to Blame). 192k MP3 is 5.9 MB.
 TRANSCODE_EXTS = {".wma", ".opus", ".ogg", ".flac", ".wav"}
+# Sleep/long-form tracks (Andrew, Dec 21, 2026): "white noise
+# 24 hrs" is a 3.3 GB 320 kbps MP3. Locked-phone playback
+# crackled -- iOS throttles network with the screen off, and at
+# 320 kbps the buffer drains 3.3x faster than it needs to for
+# noise. Tracks this long serve a cached 96 kbps derived MP3
+# (same duration, same seek, original untouched on ONEFIVE);
+# until the derived file lands, the original streams as before.
+LONG_TRACK_MIN_SECONDS = 2 * 3600
+LONG_TRACK_MIN_BYTES = 100 * 1024 * 1024
+LONG_TRACK_BITRATE = "96k"
 # Lossless is on-demand only: 424 FLACs must not all transcode
 # at startup and hammer the NUC for hours.
 WARM_TRANSCODE_EXTS = {".wma", ".opus", ".ogg"}
@@ -2533,7 +2543,7 @@ def transcode_cache_path(track):
     return os.path.join(TRANSCODE_CACHE_DIR, key + ".mp3")
 
 
-def build_transcode(track, dest):
+def build_transcode(track, dest, bitrate="192k"):
     """Transcode to a temp file then atomically rename into cache.
     Returns True on success. Never touches the source file."""
     os.makedirs(TRANSCODE_CACHE_DIR, exist_ok=True)
@@ -2541,7 +2551,7 @@ def build_transcode(track, dest):
     try:
         proc = subprocess.run(
             ["ffmpeg", "-v", "error", "-y", "-i", track["path"],
-             "-vn", "-codec:a", "libmp3lame", "-b:a", "192k",
+             "-vn", "-codec:a", "libmp3lame", "-b:a", bitrate,
              "-f", "mp3", tmp],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             # Giant OSTs (Smash 26h40m, TOTK 11h02m) transcode
@@ -2579,6 +2589,45 @@ def ensure_transcode_async(track):
     def build():
         try:
             build_transcode(track, dest)
+        finally:
+            with _TRANSCODE_LOCK:
+                _TRANSCODE_BUILDING.discard(dest)
+    threading.Thread(target=build, daemon=True).start()
+    return None
+
+
+def is_long_track(track):
+    """Multi-hour, hundred-megabyte native file: sleep noise and
+    giant OSTs. Shorter/lighter tracks stream as-is."""
+    return ((track.get("duration") or 0) >= LONG_TRACK_MIN_SECONDS
+            and (track.get("size") or 0) >= LONG_TRACK_MIN_BYTES)
+
+
+def ensure_long_track_async(track):
+    """Cached 96 kbps derived MP3 for a long track, or None while
+    it builds (caller serves the original meanwhile). Keyed like
+    transcodes but with a distinct suffix so the 192k cache and
+    the sleep cache never collide."""
+    try:
+        st = os.stat(track["path"])
+    except OSError:
+        return None
+    key = hashlib.sha256(
+        f"long96|{track['id']}|{st.st_size}|{st.st_mtime_ns}".encode()
+    ).hexdigest()[:24]
+    dest = os.path.join(TRANSCODE_CACHE_DIR, key + ".mp3")
+    if os.path.isfile(dest):
+        return dest
+    with _TRANSCODE_LOCK:
+        if dest in _TRANSCODE_BUILDING:
+            return None
+        _TRANSCODE_BUILDING.add(dest)
+    def build():
+        try:
+            # nice: a 24-hour encode must not starve the gateway
+            # or the SMS loop sharing this NUC.
+            os.nice(10)
+            build_transcode(track, dest, LONG_TRACK_BITRATE)
         finally:
             with _TRANSCODE_LOCK:
                 _TRANSCODE_BUILDING.discard(dest)
@@ -2746,6 +2795,10 @@ class Handler(BaseHTTPRequestHandler):
             if cached:
                 return self.serve_range(cached, "audio/mpeg")
             return self.transcode(track)
+        if is_long_track(track):
+            derived = ensure_long_track_async(track)
+            if derived:
+                return self.serve_range(derived, "audio/mpeg")
         return self.serve_range(
             track["path"],
             CONTENT_TYPES.get(track["ext"], "application/octet-stream"))
@@ -2777,19 +2830,36 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Accept-Ranges", "bytes")
         if status == 206:
             self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
-        self.send_header("Cache-Control", "private, max-age=3600")
+        # Stream URLs carry size+mtime, so a day-long private
+        # cache is safe and lets iOS keep buffered audio across
+        # lock/unlock instead of revalidating mid-sleep.
+        self.send_header("Cache-Control", "private, max-age=86400")
         self.end_headers()
         if self.command == "HEAD":
             return
-        with open(path, "rb") as fh:
-            fh.seek(start)
-            remaining = length
-            while remaining > 0:
-                chunk = fh.read(min(131072, remaining))
-                if not chunk:
-                    break
-                self.wfile.write(chunk)
-                remaining -= len(chunk)
+        sent = 0
+        t0 = time.time()
+        try:
+            with open(path, "rb") as fh:
+                fh.seek(start)
+                remaining = length
+                while remaining > 0:
+                    chunk = fh.read(min(131072, remaining))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    sent += len(chunk)
+                    remaining -= len(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        # One line per stream response (Dec 21, 2026 white-noise
+        # crackle): range churn / aborted pulls are invisible
+        # without it, and lock-screen underruns are exactly the
+        # kind of bug that needs receipts.
+        print(f"stream {status} range={start}-{end}/{size} "
+              f"sent={sent} secs={time.time()-t0:.1f} "
+              f"ua={self.headers.get('User-Agent','')[:60]}",
+              flush=True)
 
     def transcode(self, track):
         """WMA/Opus/Ogg -> live MP3 pipe, only until the cached

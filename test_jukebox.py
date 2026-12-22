@@ -1893,6 +1893,59 @@ class JukeboxTest(unittest.TestCase):
             server._itunes_search=orig
             server._deezer_search=orig_d
 
+    def test_long_track_sleep_stream_dec21(self):
+        # v1.2.82 (Andrew, Dec 21, 2026): "white noise 24 hrs"
+        # (3.3 GB, 320 kbps) crackled locked. Long+heavy native
+        # tracks serve a cached 96 kbps derived MP3; the client
+        # must never blob-download a giant file (the 160 MB cap
+        # used to apply only after the download finished).
+        self.assertTrue(server.is_long_track(
+            {"duration": 86399.9, "size": 3455998046}))
+        self.assertFalse(server.is_long_track(
+            {"duration": 3120, "size": 48 * 1024 * 1024}))
+        self.assertFalse(server.is_long_track(
+            {"duration": 86399.9, "size": 10 * 1024 * 1024}))
+        src = os.path.join(self.tmp, "Noise.mp3")
+        with open(src, "wb") as fh:
+            fh.write(b"\xff\xfb" + b"\x02" * 19998)
+        track = {"id": "testnoise0000001", "path": src, "ext": ".mp3",
+                 "duration": 86399.9, "size": 3455998046}
+        old_dir = server.TRANSCODE_CACHE_DIR
+        server.TRANSCODE_CACHE_DIR = os.path.join(self.tmp, "tcache2")
+        os.makedirs(server.TRANSCODE_CACHE_DIR, exist_ok=True)
+        # Pre-place the derived file where ensure_ will look.
+        import hashlib
+        st = os.stat(src)
+        key = hashlib.sha256(
+            f"long96|{track['id']}|{st.st_size}|{st.st_mtime_ns}"
+            .encode()).hexdigest()[:24]
+        with open(os.path.join(server.TRANSCODE_CACHE_DIR,
+                               key + ".mp3"), "wb") as fh:
+            fh.write(b"\xff\xfb" + b"\x03" * 4998)
+        server.TRACKS[track["id"]] = track
+        try:
+            status, headers, body = self.get(
+                f"/api/stream/{track['id']}", {"Range": "bytes=0-99"})
+            self.assertEqual(status, 206)
+            self.assertEqual(headers["Content-Range"],
+                             "bytes 0-99/5000")  # derived, not source
+            self.assertEqual(headers["Content-Type"], "audio/mpeg")
+            self.assertIn("max-age=86400",
+                          headers["Cache-Control"])
+        finally:
+            del server.TRACKS[track["id"]]
+            server.TRANSCODE_CACHE_DIR = old_dir
+        with open(os.path.join(server.PUBLIC, "index.html"),
+                  encoding="utf-8") as fh:
+            html = fh.read()
+        # Giant tap streams instead of downloading; mid-download
+        # cap bails to streaming; native element, no gain node.
+        self.assertIn("t.size > 160 * 1024 * 1024", html)
+        self.assertIn("received > 160 * 1024 * 1024", html)
+        self.assertIn("audio.volume = 1", html)
+        self.assertNotIn("AudioContext", html)
+        self.assertNotIn("createMediaElementSource", html)
+
 
 if __name__ == "__main__":
     unittest.main()
