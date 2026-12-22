@@ -647,9 +647,11 @@ class JukeboxTest(unittest.TestCase):
             server.ORDER = list(server.TRACKS)
             titles = [t["title"] for t in server.filtered("", "PVII - S")]
             self.assertEqual(titles, ordered)
-            titles = [t["title"] for t in server.filtered("led", "")]
-            self.assertEqual(titles, ["Black Dog",
-                                      "The Train Kept A Rollin'"])
+            titles = [t["title"] for t in server.filtered("black", "")]
+            self.assertEqual(titles, ["Black Dog"])
+            # Title-only search (Dec 19, 2026): the artist name
+            # alone finds nothing.
+            self.assertEqual(server.filtered("led", ""), [])
         finally:
             server.TRACKS, server.ORDER = saved
 
@@ -729,6 +731,49 @@ class JukeboxTest(unittest.TestCase):
         finally:
             server.TRACKS, server.ORDER = saved
 
+    def test_search_title_only_not_album(self):
+        # Andrew, Dec 19, 2026: searching "youre" listed every
+        # Kutless track from the album "To Know That You're
+        # Alive" (Complete, Dying to Become, Loud, ...) even
+        # though none of their titles contain "youre". Search
+        # matches the title only -- album, artist, filename and
+        # folder never make a track a result.
+        tracks = [
+            {"title": "Complete", "artist": "Kutless",
+             "album": "To Know That You're Alive",
+             "folder": "PVIII - C", "rel": "PVIII - C/Complete.mp3",
+             "filename": "Complete.mp3"},
+            {"title": "Dying to Become", "artist": "Kutless",
+             "album": "To Know That You're Alive",
+             "folder": "PVIII - C", "rel": "PVIII - C/Dying.mp3",
+             "filename": "Dying.mp3"},
+            {"title": "You're to Blame", "artist": "MercyMe",
+             "album": "Coming Up to Breathe", "folder": "PVIII - C",
+             "rel": "PVIII - C/Blame.flac", "filename": "Blame.flac"},
+            {"title": "You", "artist": "Kutless",
+             "album": "To Know That You're Alive",
+             "folder": "PVIII - C", "rel": "PVIII - C/You.mp3",
+             "filename": "You.mp3"},
+        ]
+        saved = (server.TRACKS, server.ORDER)
+        try:
+            server.TRACKS = {str(i): dict(t, id=str(i))
+                             for i, t in enumerate(tracks)}
+            server.ORDER = list(server.TRACKS)
+            titles = [t["title"]
+                      for t in server.filtered("youre", "")]
+            self.assertEqual(titles, ["You're to Blame"])
+            # Album-only and artist-only queries find nothing.
+            self.assertEqual(server.filtered("alive", ""), [])
+            self.assertEqual(server.filtered("kutless", ""), [])
+            self.assertEqual(server.filtered("mercyme", ""), [])
+            # Title words still find their tracks.
+            titles = [t["title"]
+                      for t in server.filtered("dying", "")]
+            self.assertEqual(titles, ["Dying to Become"])
+        finally:
+            server.TRACKS, server.ORDER = saved
+
     def test_search_forgives_typos(self):
         # Andrew, Dec 15, 2026: searched "torrero" and got
         # "Nothing matches" -- the Goose song is "Torero" (one r).
@@ -753,7 +798,7 @@ class JukeboxTest(unittest.TestCase):
             server.TRACKS = {str(i): dict(t, id=str(i))
                              for i, t in enumerate(tracks)}
             server.ORDER = list(server.TRACKS)
-            for q in ("torrero", "torero", "goose torrero",
+            for q in ("torrero", "torero",
                       "toerro", "toreroo"):
                 titles = [t["title"]
                           for t in server.filtered(q, "")]
@@ -781,8 +826,9 @@ class JukeboxTest(unittest.TestCase):
         # Andrew, Dec 16, 2026: searching "project m" buried the
         # Project M tracks under Project 86 songs -- results were
         # alphabetical, and "m" substring-matched every haystack.
-        # Search now ranks by closeness (phrase, whole words,
-        # title > artist), A-Z tie-break; static lists stay A-Z.
+        # Search now ranks by closeness (phrase, whole words),
+        # A-Z tie-break; static lists stay A-Z. Title-only since
+        # Dec 19, 2026: artist/album matches are not results.
         tracks = [
             {"title": "Normandy", "artist": "Project 86",
              "album": "Rival Factions", "folder": "PVIII - C",
@@ -813,10 +859,11 @@ class JukeboxTest(unittest.TestCase):
             server.ORDER = list(server.TRACKS)
             titles = [t["title"]
                       for t in server.filtered("project m", "")]
-            self.assertEqual(titles[-1], "Normandy")
+            # Only the title match survives: Normandy (Project 86
+            # artist) and Multi Man Melee 2 (Project M artist)
+            # matched on artist alone, which no longer counts.
             self.assertEqual(
-                titles[0], "Project M - Full Custom Soundtrack")
-            self.assertIn("Multi Man Melee 2 (Melee)", titles[:2])
+                titles, ["Project M - Full Custom Soundtrack"])
             # Exact title beats the same word buried in a title.
             titles = [t["title"]
                       for t in server.filtered("hello", "")]
@@ -1803,7 +1850,48 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn("Midnight Alibi",server.ai_cover_svg(g))
         t={"title":"Grenade","artist":"","duration":222.0}
         self.assertTrue(server.enriched_art_path(t).endswith(".jpg"))
-        self.assertEqual(server.ART_MISS_VERSION,"6")
+        self.assertEqual(server.ART_MISS_VERSION,"8")
+
+
+    def test_art_1ne_fifa_and_aliases_dec19(self):
+        # Andrew screenshot: Caesar Palace "1ne" (FIFA 09
+        # soundtrack on PVIII - S) showed the placeholder.
+        t={"folder":"PVIII - S","title":"1ne","artist":"Caesar Palace",
+           "filename":"Caesar Palace - 1ne.mp3","subpath":"PVIII - S",
+           "album":"FIFA 09 Original Soundtrack","album_artist":""}
+        self.assertEqual(server.vgm_art_key(t),"fifa-09")
+        self.assertTrue(server.enriched_art_path(t).endswith("vgm-fifa-09.jpg"))
+        # Renamed / typo artists alias for lookup only.
+        self.assertEqual(server.alias_artist("Lady Antebellum"),"Lady A")
+        self.assertEqual(server.alias_artist("Pink"),"P!nk")
+        self.assertEqual(server.alias_artist("Lafy Gaga"),"Lady Gaga")
+        # The / and spelling equivalence.
+        self.assertTrue(server.artist_matches("The Temptations","Temptations"))
+        self.assertTrue(server.artist_matches(
+            "Hootie & The Blowfish","Hootie and the Blowfish"))
+        self.assertFalse(server.artist_matches("Lady A","Lady Gaga"))
+        # Filename track-number cleanup.
+        self.assertEqual(server.guess_title_artist(
+            "Martina Mcbride - 07 - Wearing White.wav"),
+            ("Wearing White","Martina Mcbride"))
+        # Empty lookup results = throttling (None), not no-match.
+        orig=server._itunes_search
+        orig_d=server._deezer_search
+        try:
+            server._deezer_search=lambda term: []
+            server._itunes_search=lambda term,entity: []
+            self.assertIsNone(server.fetch_album_art(
+                {"artist":"Kenny Chesney","album":"","title":"She's Got It All",
+                 "folder":"PVIII - S","filename":"x.mp3"}))
+            server._itunes_search=lambda term,entity: [
+                {"artistName":"Someone Else","trackName":"Nope",
+                 "collectionName":"Nope","artworkUrl100":"http://x/100x100bb.jpg"}]
+            self.assertEqual(server.fetch_album_art(
+                {"artist":"Kenny Chesney","album":"","title":"She's Got It All",
+                 "folder":"PVIII - S","filename":"x.mp3"}),b"")
+        finally:
+            server._itunes_search=orig
+            server._deezer_search=orig_d
 
 
 if __name__ == "__main__":

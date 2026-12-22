@@ -306,6 +306,12 @@ DISPLAY_OVERRIDES = {
     ("Austins, Daves, Forrest Gump OST CDs", "Girl Like You.mp3"):
         {"title": "Girl Like You", "artist": "Jason Aldean",
          "album": "Rearview Town", "album_artist": "Jason Aldean"},
+    # Chris Tomlin (Dec 19, 2026): PVIII - C root copy is
+    # tagged "Track 06"; the same filename/duration copy in the
+    # Heyboer subfolder is tagged I Will Rise with art.
+    ("PVIII - C", "06 Track 06.m4a"):
+        {"title": "I Will Rise", "artist": "Chris Tomlin",
+         "album": "", "album_artist": "Chris Tomlin"},
     # Super Bass (Andrew, Dec 19, 2026): no album tag and artist
     # misspelled "Niki Minaj", so art lookup could never match.
     ("PVIII - S", "07 Superbass.m4a"):
@@ -759,11 +765,49 @@ def primary_artist(artist):
                     artist or "", flags=re.IGNORECASE)[0].strip()
 
 
+def _artist_norms(artist):
+    norms = set()
+    for value in (artist, primary_artist(artist)):
+        norm = norm_text(value)
+        norms.add(norm)
+        # "The Temptations" ~ "Temptations", "Hootie and the
+        # Blowfish" ~ "Hootie & The Blowfish" (Dec 19, 2026 art
+        # audit: both spellings sat artless in GGPS/PVIII).
+        norms.add(re.sub(r"^the ", "", norm))
+        norms.add(re.sub(r"\band\b", "", norm).replace("  ", " ").strip())
+        norms.add(re.sub(r"^the ", "",
+                         re.sub(r"\band\b", "", norm)).replace(
+                             "  ", " ").strip())
+    return norms
+
+
 def artist_matches(result_artist, artist):
-    want = {norm_text(artist), norm_text(primary_artist(artist))}
-    got = {norm_text(result_artist),
-           norm_text(primary_artist(result_artist))}
+    want = _artist_norms(artist)
+    got = _artist_norms(result_artist)
     return bool(want & got) and "" not in (want & got)
+
+
+# Tag spellings iTunes will never match: renamed acts (Lady
+# Antebellum -> Lady A, Pink -> P!nk), plain typos from the
+# Heyboer-era tags, and stage-name shortenings. Lookup only;
+# display artist stays as tagged (Dec 19, 2026).
+ARTIST_ALIASES = {
+    "rhianna": "Rihanna", "niki minaj": "Nicki Minaj",
+    "boys ii men": "Boyz II Men", "greenday": "Green Day",
+    "lady antebellum": "Lady A", "pink": "P!nk",
+    "lafy gaga": "Lady Gaga", "dannity kane": "Danity Kane",
+    "jamie oneal": "Jamie O'Neal",
+    "hootie and the blowfish": "Hootie & The Blowfish",
+    "kc and jo jo": "K-Ci & JoJo", "reba": "Reba McEntire",
+    "p diddy": "Diddy", "seether and amy lee": "Seether",
+    "gary allen": "Gary Allan", "michael buble": "Michael Bubl\u00e9",
+    "ferrente & teicher": "Ferrante & Teicher",
+    "t-3655471-nickelback": "Nickelback",
+}
+
+
+def alias_artist(artist):
+    return ARTIST_ALIASES.get((artist or "").strip().lower(), artist)
 
 
 # Shelf renames must not orphan Favorites/recent (stored client-side
@@ -835,7 +879,9 @@ def guess_title_artist(filename):
     stem = re.sub(r"^\d{1,3}[\s.\-_]+", "", stem).strip()
     if " - " in stem:
         artist, title = stem.split(" - ", 1)
-        return title.strip(), artist.strip()
+        title = re.sub(r"^(?:0\d\s*-|0\d|\d+\s*-)\s+", "",
+                       title.strip()).strip() or title.strip()
+        return title, artist.strip()
     return stem, ""
 
 
@@ -1124,11 +1170,20 @@ def cache_usable(cached, track):
     return not is_generic_artist(meta.get("artist", ""))
 
 
-def enriched_art_path(track):
+def enriched_art_path(track, legacy=False):
     vgm_key = vgm_art_key(track)
     if vgm_key:
         return os.path.join(ART_CACHE_DIR, f"vgm-{vgm_key}.jpg")
-    artist = track.get("album_artist") or track.get("artist", "")
+    # Display artist keys the cache: album_artist is AcoustID-
+    # mistagged on dozens of Heyboer tracks (Tim McGraw filed
+    # under Yelawolf, Lee Ann Womack under Ramones, Dec 19,
+    # 2026), which both hid covers and poisoned lookup. The
+    # legacy album-artist key stays readable so covers fetched
+    # under it keep serving.
+    if legacy:
+        artist = track.get("album_artist") or track.get("artist", "")
+    else:
+        artist = track.get("artist", "") or track.get("album_artist", "")
     if is_generic_artist(artist):
         artist = track.get("artist", "")
     album = track.get("album", "")
@@ -1160,13 +1215,21 @@ def apply_borrowed_art(tracks):
     with the same artist+album (another copy of the album in the
     library often has it). Files are never touched. Returns count."""
     donors = {}
+    song_donors = {}
     for t in tracks:
         if t.get("embedded_art") and not needs_real_art(t) \
-                and not uses_generated_ai_cover(t) \
-                and t.get("artist") and t.get("album"):
-            key = (norm_text(primary_artist(t["artist"])),
-                   norm_album(t["album"]))
-            donors.setdefault(key, t["id"])
+                and not uses_generated_ai_cover(t) and t.get("artist"):
+            if t.get("album"):
+                key = (norm_text(primary_artist(t["artist"])),
+                       norm_album(t["album"]))
+                donors.setdefault(key, t["id"])
+            if t.get("title"):
+                # Same artist+title copy elsewhere in the library
+                # (Chris Tomlin "Track 06" is "I Will Rise" in the
+                # Heyboer subfolder, Dec 19, 2026).
+                skey = (norm_text(primary_artist(t["artist"])),
+                        norm_text(t["title"]))
+                song_donors.setdefault(skey, t)
     borrowed = 0
     for t in tracks:
         # Recipients: no art at all, or stamped playlist art whose
@@ -1175,10 +1238,21 @@ def apply_borrowed_art(tracks):
         # generic-labelled track with a genuine cover keeps it).
         if uses_generated_ai_cover(t) \
                 or (t.get("art") and not needs_real_art(t)) \
-                or not t.get("artist") or not t.get("album"):
+                or not t.get("artist"):
             continue
-        donor = donors.get((norm_text(primary_artist(t["artist"])),
-                            norm_album(t["album"])))
+        donor = None
+        if t.get("album"):
+            donor = donors.get(
+                (norm_text(primary_artist(t["artist"])),
+                 norm_album(t["album"])))
+        if not donor and t.get("title"):
+            cand = song_donors.get(
+                (norm_text(primary_artist(t["artist"])),
+                 norm_text(t["title"])))
+            if cand and cand["id"] != t["id"] and (
+                    not t.get("duration") or not cand.get("duration")
+                    or abs(t["duration"] - cand["duration"]) <= 2.5):
+                donor = cand["id"]
         if donor and donor != t["id"]:
             t["art"] = True
             t["art_from"] = donor
@@ -1187,8 +1261,11 @@ def apply_borrowed_art(tracks):
 
 
 def has_enriched_art(track):
-    path = enriched_art_path(track)
-    return bool(path and os.path.isfile(path))
+    for legacy in (False, True):
+        path = enriched_art_path(track, legacy=legacy)
+        if path and os.path.isfile(path):
+            return True
+    return False
 
 
 def choose_artwork(results, artist, album="", title=""):
@@ -1230,16 +1307,72 @@ def _itunes_search(term, entity):
         return json.load(resp).get("results", [])
 
 
+# Artist tags that are really a shelf/movie label, not a
+# performer: title+duration identification is the only honest
+# lookup for these (Disney soundtrack rips, Dec 19, 2026).
+GENERIC_SOUNDTRACK_ARTISTS = {
+    "disney", "walt disney", "disney magic", "wedding",
+    "dirty dancing", "jungle book", "aladdin", "little mermaid",
+    "disney - beauty and the beast", "disney - peter pan",
+    "when you wish upon a star", "the lion sleeps tonight",
+    "sobe", "bombshell",
+}
+
+
+def _deezer_search(term):
+    query = urllib.parse.urlencode({"q": term, "limit": 10})
+    req = urllib.request.Request(
+        f"https://api.deezer.com/search?{query}",
+        headers={"User-Agent": "ONEFIVEJukebox/1.2"})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        return json.load(resp).get("data", [])
+
+
+def _deezer_cover_url(track, artist, title_variants, saw_results=None):
+    """Deezer song lookup: exact artist + title, duration within
+    10s when known. iTunes throttles this NUC to empty result
+    sets for long stretches (Dec 19, 2026); Deezer's public API
+    answers and carries the same album covers, so it goes first
+    for song lookup and iTunes remains the album fallback."""
+    for variant in title_variants:
+        results = _deezer_search(f"{artist} {variant}")
+        if results and saw_results is not None:
+            saw_results.append(True)
+        for result in results:
+            if not artist_matches(
+                    (result.get("artist") or {}).get("name", ""), artist):
+                continue
+            got = norm_title_relaxed(result.get("title", ""))
+            want = norm_title_relaxed(variant)
+            # Truncated tag titles ("My Baby Loves Me Just the
+            # Way", "California King") prefix-match the full
+            # catalogue title; artist + duration still gate.
+            if got != want and not (
+                    len(want) >= 12 and got.startswith(want)):
+                continue
+            if track.get("duration") and result.get("duration") and \
+                    abs(result["duration"] - track["duration"]) > 10:
+                continue
+            cover = (result.get("album") or {}).get("cover_big") or \
+                (result.get("album") or {}).get("cover_xl") or ""
+            if cover:
+                return cover
+    return ""
+
+
 def fetch_album_art(track):
-    """Real cover art for a playlist-stamped track, or b'' if no
-    confident match. Album lookup first, then exact song lookup."""
-    artist = track.get("album_artist") or track.get("artist", "")
-    if is_generic_artist(artist):
-        artist = track.get("artist", "")
-    artist = primary_artist(artist)
-    artist = {"rhianna": "Rihanna", "niki minaj": "Nicki Minaj",
-              "boys ii men": "Boyz II Men",
-              "greenday": "Green Day"}.get(artist.lower(), artist)
+    """Real cover art for a playlist-stamped track, b'' if no
+    confident match, or None when every lookup came back empty
+    (iTunes throttling returns empty result sets; that is not a
+    no-match and must not be negative-cached -- it poisoned
+    Kenny Chesney / Tim McGraw covers Dec 19, 2026). Album
+    lookup first, then exact song lookup."""
+    artist = track.get("artist", "")
+    if is_generic_artist(artist) or not artist:
+        artist = track.get("album_artist", "") or artist
+    artist = alias_artist(artist.strip())
+    album_artist = alias_artist(
+        (track.get("album_artist") or "").strip())
     album = track.get("album", "")
     if album.lower() in ("not found", "<undefined>", "unknown album"):
         album = ""
@@ -1247,47 +1380,136 @@ def fetch_album_art(track):
         return fetch_vgm_art(track)
     if compilation_album(track) and not track.get("replace_art"):
         album = ""  # exact song lookup, not the compilation
+    saw_results = []
+
+    def search(term, entity):
+        results = _itunes_search(term, entity)
+        if results:
+            saw_results.append(True)
+        return results
+
     url = ""
-    if artist and album:
-        url = choose_artwork(
-            _itunes_search(f"{artist} {album}", "album"), artist, album=album)
-    if not url and artist and album and track.get("title"):
-        # Album absent from album search (Breaking Benjamin
-        # "Ember") still appears as a song result's collection.
-        url = choose_artwork(
-            _itunes_search(f"{artist} {track['title']}", "song"),
-            artist, album=album)
+    # Full artist first (duos: Brooks & Dunn, Ferrante &
+    # Teicher), primary-artist fallback for feat. credits.
+    artist_variants = []
+    for cand in (artist, primary_artist(artist), album_artist,
+                 primary_artist(album_artist)):
+        if cand and cand not in artist_variants \
+                and not is_generic_artist(cand):
+            artist_variants.append(cand)
+    if artist and track.get("title") and \
+            artist.strip().lower() not in GENERIC_SOUNDTRACK_ARTISTS:
+        title = re.sub(r"\s*\(feat\..*?\)\s*$", "", track["title"],
+                       flags=re.IGNORECASE)
+        title = re.sub(r"_\d+$", "", title)
+        variants = [title]
+        if re.match(r"(?i)^i ", title):
+            variants.append(title[2:])
+        bare = re.sub(r"\s*\([^)]*\)\s*$", "", title).strip()
+        if bare and bare not in variants:
+            variants.append(bare)
+        for cand in artist_variants:
+            if url:
+                break
+            try:
+                url = _deezer_cover_url(track, cand, variants, saw_results)
+            except Exception:
+                url = ""  # Deezer down: iTunes path below stands
+            if url:
+                saw_results.append(True)
+    for cand in artist_variants:
+        if url:
+            break
+        if album:
+            url = choose_artwork(
+                search(f"{cand} {album}", "album"), cand, album=album)
+        if not url and album and track.get("title"):
+            # Album absent from album search (Breaking Benjamin
+            # "Ember") still appears as a song result's collection.
+            url = choose_artwork(
+                search(f"{cand} {track['title']}", "song"),
+                cand, album=album)
     if not url and artist and track.get("title"):
         title = re.sub(r"\s*\(feat\..*?\)\s*$", "", track["title"],
                        flags=re.IGNORECASE)
-        url = choose_artwork(
-            _itunes_search(f"{artist} {title}", "song"),
-            artist, title=title)
-    if not url and not artist and track.get("title") \
-            and track.get("duration"):
-        # No artist anywhere: exact title + duration (within
-        # 2.5s) on iTunes is a confident identification
-        # (Grenade, E.T., American Honey...). Ambiguous
-        # multi-artist matches stay missing rather than wrong.
+        title = re.sub(r"_\d+$", "", title)
+        title_variants = [title]
+        # "I Only Wanna Be With You" is catalogued as "Only
+        # Wanna Be With You"; artist match still gates it.
+        if re.match(r"(?i)^i ", title):
+            title_variants.append(title[2:])
+        bare = re.sub(r"\s*\([^)]*\)\s*$", "", title).strip()
+        if bare and bare not in title_variants:
+            title_variants.append(bare)
+        for cand in artist_variants:
+            for variant in title_variants:
+                if url:
+                    break
+                url = choose_artwork(
+                    search(f"{cand} {variant}", "song"),
+                    cand, title=variant)
+    if not url and track.get("title") and track.get("duration") and (
+            not artist
+            or artist.strip().lower() in GENERIC_SOUNDTRACK_ARTISTS):
+        # No performer anywhere (or only a movie/shelf label):
+        # exact title + duration (within 2.5s) on iTunes is a
+        # confident identification. Ambiguous multi-artist
+        # matches stay missing rather than wrong.
         title = re.sub(r"^\d+\s*-\s+", "", track["title"])
         title = re.sub(r"_\d+$", "", title)
-        hits = {}
-        for result in _itunes_search(title, "song"):
-            if norm_title_relaxed(result.get("trackName", "")).replace(
-                    " ", "") != norm_title_relaxed(title).replace(
-                    " ", ""):
-                continue
-            millis = result.get("trackTimeMillis") or 0
-            if abs(millis / 1000 - track["duration"]) > 2.5:
-                continue
-            art = result.get("artworkUrl100") or ""
-            if art:
-                hits[result.get("artistName", "")] = re.sub(
-                    r"/\d+x\d+bb\.", "/600x600bb.", art)
-        if len(hits) == 1:
-            url = next(iter(hits.values()))
+        # "Aladin - Prince Ali" catalogues under the song half;
+        # "When You Wish Upon A Star - Jiminy Cricket" under
+        # the first half. Try both, duration still gates.
+        variants = [title]
+        if " - " in title:
+            variants += [part.strip() for part in title.split(" - ")
+                         if part.strip()]
+        for variant in variants:
+            if url:
+                break
+            try:
+                dhits = {}
+                dresults = _deezer_search(variant)
+                if dresults:
+                    saw_results.append(True)
+                for result in dresults:
+                    if norm_title_relaxed(
+                            result.get("title", "")).replace(
+                            " ", "") != norm_title_relaxed(
+                            variant).replace(" ", ""):
+                        continue
+                    if abs((result.get("duration") or 0)
+                           - track["duration"]) > 2.5:
+                        continue
+                    cover = (result.get("album") or {}).get(
+                        "cover_big") or ""
+                    if cover:
+                        dhits[(result.get("artist") or {}).get(
+                            "name", "")] = cover
+                if len(dhits) == 1:
+                    url = next(iter(dhits.values()))
+                    saw_results.append(True)
+                    break
+            except Exception:
+                pass
+            hits = {}
+            for result in search(variant, "song"):
+                if norm_title_relaxed(
+                        result.get("trackName", "")).replace(
+                        " ", "") != norm_title_relaxed(variant).replace(
+                        " ", ""):
+                    continue
+                millis = result.get("trackTimeMillis") or 0
+                if abs(millis / 1000 - track["duration"]) > 2.5:
+                    continue
+                art = result.get("artworkUrl100") or ""
+                if art:
+                    hits[result.get("artistName", "")] = re.sub(
+                        r"/\d+x\d+bb\.", "/600x600bb.", art)
+            if len(hits) == 1:
+                url = next(iter(hits.values()))
     if not url:
-        return b""
+        return b"" if saw_results else None
     req = urllib.request.Request(
         url, headers={"User-Agent": "ONEFIVEJukebox/1.2"})
     with urllib.request.urlopen(req, timeout=15) as resp:
@@ -1378,6 +1600,13 @@ VGM_ART_RULES = [
 
 def vgm_art_key(track):
     """Game-cover key for a VGM-shelf track, or '' if unmapped."""
+    # FIFA 09 soundtrack rips live on PVIII - S, not a VGM shelf
+    # (Andrew's "1ne" screenshot, Dec 19, 2026): the album tag
+    # alone maps them to the already-cached FIFA 09 cover.
+    if norm_album(track.get("album", "")) in (
+            "fifa 09 original soundtrack", "fifa 09 soundtrack",
+            "fifa 09"):
+        return "fifa-09"
     if track.get("folder") not in VGM_FOLDERS:
         return ""
     if (track.get("artist") or "").strip().lower() == "lensko":
@@ -1949,7 +2178,7 @@ def ai_cover_png(track):
 
 # Negative-cache version: bump when the artwork matcher improves
 # so old misses are retried once instead of waiting out 30 days.
-ART_MISS_VERSION = "6"
+ART_MISS_VERSION = "8"
 
 
 def enrich_art():
@@ -1981,7 +2210,7 @@ def enrich_art():
     ENRICH_STATE["queued"] = len(queue)
     for path, group in queue.items():
         ENRICH_STATE["checked"] += 1
-        if os.path.isfile(path):
+        if os.path.isfile(path) or has_enriched_art(group[0]):
             with LOCK:
                 for track in group:
                     track["art"] = True
@@ -1997,12 +2226,16 @@ def enrich_art():
             pass
         try:
             data = fetch_album_art(group[0])
-            if not data:
-                # iTunes throttling returns empty results under
-                # load; one retry keeps a real cover from being
-                # negative-cached for 30 days (Jimmy Buffett).
-                time.sleep(5.0)
+            if data is None:
+                # Every lookup empty = throttling, not a
+                # no-match: back off and retry once; if still
+                # empty, leave no negative cache so the next
+                # restart retries (Dec 19, 2026).
+                time.sleep(8.0)
                 data = fetch_album_art(group[0])
+            if data is None:
+                time.sleep(1.2)
+                continue
         except Exception:
             # A lookup error (e.g. iTunes 403 rate-limit, seen Dec 15,
             # 2026) is not a no-match: do not negative-cache it for
@@ -2028,7 +2261,7 @@ def enrich_art():
                     fh.write(ART_MISS_VERSION)
             except OSError:
                 pass
-        time.sleep(2.0)   # stay polite with the lookup service
+        time.sleep(1.2)   # Deezer-first; iTunes rarely hit
     with LOCK:
         ENRICH_STATE["missing"] = sum(
             1 for t in TRACKS.values() if not t.get("art"))
@@ -2125,12 +2358,16 @@ def public_track(t):
 
 
 def _search_fields(track):
-    """Normalized (title, artist, album, filename, folder) for
-    relevance ranking, cached on the track keyed by the fields it
-    came from, like the search haystack in filtered()."""
-    sig = (track.get("title", ""), track.get("artist", ""),
-           track.get("album", ""), track.get("filename", ""),
-           track.get("folder", ""))
+    """Normalized (title,) for relevance ranking, cached on the
+    track keyed by the title it came from, like the search
+    haystack in filtered().
+
+    Title only (Andrew, Dec 19, 2026): searching "youre" listed
+    every Kutless track from the album "To Know That You're
+    Alive" even though none of their titles matched. Album (and
+    artist/filename/folder) no longer make a track a search
+    result -- only its title does."""
+    sig = (track.get("title", ""),)
     if track.get("_rank_sig") == sig:
         return track["_rank_fields"]
     fields = tuple(norm_search(value) for value in sig)
@@ -2149,19 +2386,17 @@ def search_relevance(track, words, close=None):
     letter "m" matched somewhere in every haystack. Static lists
     (All songs, folders, Favorites) stay alphabetical; search
     results rank by closeness instead: the typed phrase in the
-    title/artist beats scattered words, whole words beat
-    prefixes, prefixes beat substrings, and a one-letter word
-    only counts as a whole word, never as a substring. Title
-    outweighs artist outweighs album/filename/folder, and the
+    title beats scattered words, whole words beat prefixes,
+    prefixes beat substrings, and a one-letter word only counts
+    as a whole word, never as a substring. Search is title-only
+    (Dec 19, 2026), so ranking reads the title alone, and the
     alphabetical title key breaks ties, so equal matches still
     list A-Z. `close` is the typo pass's word->close-tokens map,
     so fuzzy results rank by where the near-miss landed too."""
     phrase = " ".join(words)
-    weights = (100, 80, 55, 45, 15)  # title artist album file folder
+    weights = (100,)  # title only
     fields = _search_fields(track)
-    # Each signal counts once, at its best field: summing fields
-    # let an album name mentioning the artist ("The Best of
-    # MercyMe") shuffle an artist search out of A-Z order.
+    # Each signal counts once, at its best field.
     phrase_score = 0
     word_scores = [0] * len(words)
     all_tokens = set()
@@ -2211,9 +2446,12 @@ def filtered(q, folder, return_fuzzy=False):
             # fields it came from, so indexer updates invalidate
             # it): rebuilding 5,000+ normalized haystacks made
             # every search take ~0.4s before any matching ran.
-            sig = (t.get("title", ""), t.get("artist", ""),
-                   t.get("album", ""), t.get("folder", ""),
-                   t.get("filename", ""))
+            # Title only (Andrew, Dec 19, 2026): an album name
+            # matching the query ("To Know That You're Alive"
+            # for "youre") must not pull in tracks whose titles
+            # do not match. Artist/filename/folder likewise do
+            # not make a result.
+            sig = (t.get("title", ""),)
             if t.get("_hay_sig") == sig:
                 hay = t["_hay"]
             else:
@@ -2604,10 +2842,11 @@ class Handler(BaseHTTPRequestHandler):
         if curated:
             return self.send_file(curated, "image/jpeg",
                                   cache="private, max-age=86400")
-        enriched = enriched_art_path(track)
-        if enriched and os.path.isfile(enriched):
-            return self.send_file(enriched, "image/jpeg",
-                                  cache="private, max-age=86400")
+        for legacy in (False, True):
+            enriched = enriched_art_path(track, legacy=legacy)
+            if enriched and os.path.isfile(enriched):
+                return self.send_file(enriched, "image/jpeg",
+                                      cache="private, max-age=86400")
         source = track
         if track.get("art_from") and track["art_from"] in TRACKS:
             source = TRACKS[track["art_from"]]
