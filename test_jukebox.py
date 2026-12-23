@@ -1036,6 +1036,12 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"showNextLoad(t, 100)", body)
         self.assertIn(b"if (pendingLoad) return;", body)
         self.assertIn(b"loadThenPlay(t, data);", body)
+        # No iOS text inflation (v1.2.85): Safari autosized text
+        # ~1.6x with normal layout boxes; pin scaling + titles.
+        self.assertIn(b"-webkit-text-size-adjust:100%", body)
+        self.assertIn(b"text-size-adjust:100%", body)
+        self.assertIn(b".title { font-size:16px;", body)
+        self.assertIn(b"#nowTitle { font-size:16px;", body)
         # Resumable loads (v1.2.84): stall pauses, Range resumes.
         self.assertIn(b"function pausePendingLoad(state, why)", body)
         self.assertIn(b"function resumePendingLoad()", body)

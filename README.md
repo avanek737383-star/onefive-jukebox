@@ -11,6 +11,12 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- No iOS text inflation (v1.2.85, Dec 23, 2026): Safari randomly
+  autosized Jukebox text about 1.6x while layout boxes stayed
+  normal size. text-size-adjust is pinned to 100% (as the Service
+  Launcher already had) and song/now-playing titles carry explicit
+  16px sizes, so Dynamic Type / per-site text size cannot blow up
+  the fixed-size player UI.
 - Resumable giant-track loads (v1.2.84, Dec 23, 2026): a tapped
   song whose download stalls 20s (47-min Project M on gym Wi-Fi)
   no longer fails and throws the bytes away. The load pauses with
