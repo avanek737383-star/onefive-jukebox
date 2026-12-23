@@ -11,6 +11,12 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Resumable giant-track loads (v1.2.84, Dec 23, 2026): a tapped
+  song whose download stalls 20s (47-min Project M on gym Wi-Fi)
+  no longer fails and throws the bytes away. The load pauses with
+  its percent kept, auto-retries in 15s while the app is open, and
+  resumes from the exact byte via HTTP Range when Andrew returns
+  to the app or comes back online, then plays at 100%.
 - Portrait play button + first-song percent (v1.2.77, Dec 17,
   2026): fullscreen controls were wider than a phone, so flexbox
   squeezed the play button into a tall oval; controls no longer

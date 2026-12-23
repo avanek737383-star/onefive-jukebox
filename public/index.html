@@ -444,7 +444,7 @@ let firstLoad = null, firstLoadTimer = null;
 // loaded (canplay), clicking it again restarts it, as before.
 let startingTrackId = null;
 function sameTapLoading(t){
-  return !!t && ((pendingLoad && pendingLoad.id === t.id)
+  return !!t && ((pendingLoad && pendingLoad.id === t.id && !pendingLoad.paused)
     || (startingTrackId === t.id && current && current.id === t.id));
 }
 const trackCache = new Map(); // id -> track object (sync prev/next)
@@ -866,6 +866,7 @@ function startFirstLoad(t){
 function cancelPendingLoad(){
   if (!pendingLoad) return;
   pendingLoad.token++; // any in-flight completion is now stale
+  clearTimeout(pendingLoad.retryTimer);
   if (pendingLoad.abort){ try { pendingLoad.abort.abort(); } catch(e){} }
   pendingLoad = null; hideNextLoad();
 }
@@ -875,16 +876,122 @@ function cancelPendingLoad(){
 // song untouched throughout. At 100%: pill hides, queue commits,
 // playback switches to the blob. Failure keeps the current song
 // playing and says so -- no silent half-switch.
+function pausePendingLoad(state, why){
+  if (!state || pendingLoad !== state || state.paused) return;
+  state.paused = true; state.abort = null;
+  const pct = state.total ? Math.min(99, Math.floor(100 * state.received / state.total)) : 0;
+  showNextLoad(state.t, pct, 'Paused, resumes on return —');
+  toast('Load paused at ' + pct + '% — resumes when you return');
+  // Still in the app (gym Wi-Fi hiccup): retry on its own shortly.
+  // Backgrounded/offline: visibility/online handlers resume instead.
+  if (!document.hidden && navigator.onLine !== false){
+    clearTimeout(state.retryTimer);
+    state.retryTimer = setTimeout(resumePendingLoad, 15000);
+  }
+}
+function resumePendingLoad(){
+  const state = pendingLoad;
+  if (!state || !state.paused) return;
+  clearTimeout(state.retryTimer);
+  state.paused = false; state.resumed = state.received > 0;
+  runPendingLoad(state);
+}
+async function runPendingLoad(state){
+  const t = state.t, data = state.data;
+  const stale = () => pendingLoad !== state;
+  const ctrl = ('AbortController' in window) ? new AbortController() : null;
+  state.abort = ctrl; state.timedOut = false;
+  // Stall watchdog: 20s with no bytes = pause, keep every chunk
+  // already downloaded, resume later from that exact byte.
+  let stallTimer = null;
+  const armStall = () => { clearTimeout(stallTimer);
+    stallTimer = setTimeout(()=>{ state.timedOut = true;
+      if (ctrl){ try { ctrl.abort(); } catch(e){} } }, 20000); };
+  try {
+    armStall();
+    const headers = state.received > 0
+      ? {'Range': 'bytes=' + state.received + '-'} : undefined;
+    const r = await fetch(streamUrl(t),
+      Object.assign({}, ctrl ? {signal: ctrl.signal} : {},
+                    headers ? {headers} : {}));
+    if (r.status === 416 && state.received > 0){
+      clearTimeout(stallTimer); // already have every byte
+    } else {
+      if (!r.ok && r.status !== 206) throw new Error(r.status);
+      const transcoded = /\.(wma|opus|ogg|flac|wav)$/.test(t.ext || '');
+      const cr = r.headers.get('content-range') || '';
+      const crm = cr.match(/^bytes (\d+)-(\d+)\/(\d+)$/);
+      if (state.received > 0 && (!crm || +crm[1] !== state.received)){
+        // Server ignored Range (live transcode pipe): restart clean
+        // rather than splicing a second copy onto the first.
+        state.chunks = []; state.received = 0;
+      }
+      if (crm) state.total = +crm[3];
+      else {
+        let total = +r.headers.get('content-length') || 0;
+        if (!total && transcoded && t.duration)
+          total = Math.round(t.duration * 24000); // 192 kbps MP3
+        state.total = total || t.size || 0;
+      }
+      state.type = r.headers.get('content-type') || state.type || 'audio/mpeg';
+      if (r.body && r.body.getReader){
+        const reader = r.body.getReader();
+        for (;;){
+          armStall();
+          const {done, value} = await reader.read();
+          if (done) break;
+          state.chunks.push(value); state.received += value.length;
+          if (stale()){ try { reader.cancel(); } catch(e){} return; }
+          if (!transcoded && state.received > 160 * 1024 * 1024){
+            try { reader.cancel(); } catch(e){}
+            clearTimeout(stallTimer);
+            state.commit(); return; // stream it; do not hold in RAM
+          }
+          const received = state.received, total = state.total;
+          if (total) showNextLoad(t,
+            Math.min(99, Math.floor(100 * received / total)),
+            state.received > 0 && state.resumed ? 'Resumed loading' : 'Loading');
+        }
+      } else {
+        const blob = await r.blob();
+        state.chunks = [new Uint8Array(await blob.arrayBuffer())];
+        state.received = blob.size;
+      }
+      clearTimeout(stallTimer);
+    }
+    if (stale()) return;
+    const blob = new Blob(state.chunks, {type: state.type});
+    if (blob.size <= 160 * 1024 * 1024){
+      dropBlob(blobKey(t));
+      blobCache.set(blobKey(t), URL.createObjectURL(blob));
+    }
+    showNextLoad(t, 100);
+    setTimeout(state.commit, 350); // let 100% register, then switch
+  } catch(e){
+    clearTimeout(stallTimer);
+    if (stale()) return; // superseded tap: silent
+    // Timeout / network drop is a PAUSE, not a failure (Andrew,
+    // Dec 23, 2026: 47-min Project M on gym Wi-Fi timed out and
+    // the whole load was thrown away). Chunks stay in memory;
+    // returning to the app (or back online) resumes via Range.
+    pausePendingLoad(state, state.timedOut ? 'timeout' : 'network');
+    if (audio.ended && wantPlaying && document.hidden) next(true);
+  }
+}
 async function loadThenPlay(t, data){
+  if (pendingLoad && pendingLoad.id === t.id && pendingLoad.paused){
+    resumePendingLoad(); return; }
   if (sameTapLoading(t)) return;
   stopFirstLoad();
   cancelPendingLoad();
   const token = (loadThenPlay._n = (loadThenPlay._n || 0) + 1);
-  const ctrl = ('AbortController' in window) ? new AbortController() : null;
-  pendingLoad = {id:t.id, token, abort:ctrl};
-  const stale = () => !pendingLoad || pendingLoad.token !== token;
-  const commit = () => {
-    if (stale()) return;
+  const state = {id:t.id, token, abort:null, t, data, chunks:[],
+                 received:0, total:t.size || 0, type:'audio/mpeg',
+                 paused:false, resumed:false, retryTimer:null};
+  pendingLoad = state;
+  state.commit = () => {
+    if (pendingLoad !== state) return;
+    clearTimeout(state.retryTimer);
     pendingLoad = null; hideNextLoad();
     queueCtx = data.ctx; queue = data.ids;
     queuePos = queue.indexOf(t.id);
@@ -898,55 +1005,13 @@ async function loadThenPlay(t, data){
   // 160 MB blob cap below only applied AFTER the download.
   const transcoded0 = /\.(wma|opus|ogg|flac|wav)$/.test(t.ext || '');
   if (!transcoded0 && !t.loop && t.size && t.size > 160 * 1024 * 1024){
-    commit(); return;
+    state.commit(); return;
   }
   showNextLoad(t, 0);
   if (blobCache.has(blobKey(t))){ // already downloaded: flash 100, switch
-    showNextLoad(t, 100); setTimeout(commit, 300); return;
+    showNextLoad(t, 100); setTimeout(state.commit, 300); return;
   }
-  try {
-    const r = await fetch(streamUrl(t),
-                          ctrl ? {signal: ctrl.signal} : undefined);
-    if (!r.ok) throw new Error(r.status);
-    const transcoded = /\.(wma|opus|ogg|flac|wav)$/.test(t.ext || '');
-    let total = +r.headers.get('content-length') || 0;
-    if (!total && transcoded && t.duration)
-      total = Math.round(t.duration * 24000); // 192 kbps MP3
-    if (!total) total = t.size || 0;
-    const type = r.headers.get('content-type') || 'audio/mpeg';
-    let blob;
-    if (r.body && r.body.getReader){
-      const reader = r.body.getReader(), chunks = [];
-      let received = 0;
-      for (;;){
-        const {done, value} = await reader.read();
-        if (done) break;
-        chunks.push(value); received += value.length;
-        if (stale()){ try { reader.cancel(); } catch(e){} return; }
-        if (!transcoded && received > 160 * 1024 * 1024){
-          try { reader.cancel(); } catch(e){}
-          commit(); return; // stream it; do not hold it in RAM
-        }
-        if (total) showNextLoad(t,
-          Math.min(99, Math.floor(100 * received / total)));
-      }
-      blob = new Blob(chunks, {type});
-    } else blob = await r.blob();
-    if (stale()) return;
-    // Explicit tap may hold a bigger blob than the silent upcoming
-    // prefetch cap, but not an unbounded one (iOS memory).
-    if (blob.size <= 160 * 1024 * 1024){
-      dropBlob(blobKey(t));
-      blobCache.set(blobKey(t), URL.createObjectURL(blob));
-    }
-    showNextLoad(t, 100);
-    setTimeout(commit, 350); // let 100% register, then switch
-  } catch(e){
-    if (stale()) return; // superseded tap: silent
-    pendingLoad = null; hideNextLoad();
-    toast('Could not load that song \u2014 current one keeps playing');
-    if (audio.ended && wantPlaying) next(true); // current ran out
-  }
+  runPendingLoad(state);
 }
 async function playFromList(t, ctx){
   if (sameTapLoading(t)) return;
@@ -1242,9 +1307,9 @@ document.addEventListener('visibilitychange',()=>{
     // Last chance to have next-song bytes in hand before iOS
     // throttles us: kick the prefetch as we leave the foreground.
     if (wantPlaying && current && upcomingPos === null) prepareUpcoming();
-  } else resumeIfWanted(); });
-window.addEventListener('pageshow',resumeIfWanted);
-window.addEventListener('online',resumeIfWanted);
+  } else { resumePendingLoad(); resumeIfWanted(); } });
+window.addEventListener('pageshow',()=>{ resumePendingLoad(); resumeIfWanted(); });
+window.addEventListener('online',()=>{ resumePendingLoad(); resumeIfWanted(); });
 audio.addEventListener('timeupdate',()=>{
   if (Math.abs(audio.currentTime - lastTime) > 0.25){
     lastTime=audio.currentTime; lastProgressAt=Date.now(); }

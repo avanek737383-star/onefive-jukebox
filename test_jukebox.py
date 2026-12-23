@@ -1036,6 +1036,12 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"showNextLoad(t, 100)", body)
         self.assertIn(b"if (pendingLoad) return;", body)
         self.assertIn(b"loadThenPlay(t, data);", body)
+        # Resumable loads (v1.2.84): stall pauses, Range resumes.
+        self.assertIn(b"function pausePendingLoad(state, why)", body)
+        self.assertIn(b"function resumePendingLoad()", body)
+        self.assertIn(b"'Range': 'bytes=' + state.received + '-'", body)
+        self.assertIn(b"Paused, resumes on return", body)
+        self.assertIn(b"resumePendingLoad(); resumeIfWanted()", body)
         # Same-song double-click (v1.2.40, Andrew Dec 16, 2026):
         # clicking the song already loading/starting is ignored
         # instead of cancelling and restarting it a couple of
