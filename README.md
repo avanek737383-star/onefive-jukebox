@@ -11,6 +11,13 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Hover scrub preview (v1.2.87, Dec 24, 2026): with a mouse/pen,
+  hovering the timeline floats the timestamp at the cursor (plus
+  +/- delta from the current position) with a ghost marker on the
+  track; clicking seeks exactly there via the existing
+  preview-then-commit flow. Touch is unchanged -- no tooltip,
+  finger scrubbing still previews in the elapsed label.
+
 - Mac Pixel Buds resume (v1.2.86, Dec 24, 2026): Buds out / tab
   left alone, then no auto-resume. Explicit pauses are stamped so
   a system pause (Buds removed, route change, Safari reclaim)

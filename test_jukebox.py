@@ -1020,6 +1020,15 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"seekEl.addEventListener('pointercancel'", body)
         self.assertIn(b"seekEl.addEventListener('pointerup'", body)
         self.assertIn(b"audio.addEventListener('seeked'", body)
+        # Hover scrub preview (v1.2.87): mouse/pen hover floats the
+        # timestamp + delta at the cursor with a ghost marker;
+        # touch explicitly excluded, click seek unchanged.
+        self.assertIn(b'id="seekTip"', body)
+        self.assertIn(b'id="seekGhost"', body)
+        self.assertIn(b"function showSeekTip(clientX)", body)
+        self.assertIn(b"e.pointerType === 'touch'", body)
+        self.assertIn(b"seekEl.addEventListener('pointermove'", body)
+        self.assertIn(b"seekEl.addEventListener('pointerleave', hideSeekTip)", body)
         # Next-song loading percent (v1.2.26): tapping a song loads
         # it in the background with a visible percent while the
         # current song keeps playing; at 100% the pill disappears
