@@ -1042,6 +1042,20 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"text-size-adjust:100%", body)
         self.assertIn(b".title { font-size:16px;", body)
         self.assertIn(b"#nowTitle { font-size:16px;", body)
+        # Mac Pixel Buds resume (v1.2.86, Andrew Dec 24, 2026):
+        # system pause keeps intent, watchdog never gives up,
+        # state persists across tab discard, focus/devicechange
+        # are return paths.
+        self.assertIn(b"function markExplicitPause()", body)
+        self.assertIn(b"systemPaused = true", body)
+        self.assertIn(b"playRetries % 10 === 0", body)
+        self.assertNotIn(b"else pendingPlay = false;", body)
+        self.assertIn(b"jukebox-playback", body)
+        self.assertIn(b"function restorePlayback()", body)
+        self.assertIn(b"restorePlayback();", body)
+        self.assertIn(b"window.addEventListener('focus'", body)
+        self.assertIn(b"'devicechange'", body)
+        self.assertIn(b"document.addEventListener('freeze'", body)
         # Resumable loads (v1.2.84): stall pauses, Range resumes.
         self.assertIn(b"function pausePendingLoad(state, why)", body)
         self.assertIn(b"function resumePendingLoad()", body)

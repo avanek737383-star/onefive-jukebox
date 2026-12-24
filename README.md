@@ -11,6 +11,17 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Mac Pixel Buds resume (v1.2.86, Dec 24, 2026): Buds out / tab
+  left alone, then no auto-resume. Explicit pauses are stamped so
+  a system pause (Buds removed, route change, Safari reclaim)
+  keeps play intent and resumes on visibility/focus/Buds
+  reconnect (devicechange) -- never retried while hidden, so it
+  cannot blast the speakers. The pending-play watchdog no longer
+  gives up after 6 retries. Playback state (track, queue,
+  position, intent) persists in localStorage, so a Safari tab
+  discard/reload restores mid-song; Buds play or first tap
+  resumes if autoplay is rejected.
+
 - No iOS text inflation (v1.2.85, Dec 23, 2026): Safari randomly
   autosized Jukebox text about 1.6x while layout boxes stayed
   normal size. text-size-adjust is pinned to 100% (as the Service

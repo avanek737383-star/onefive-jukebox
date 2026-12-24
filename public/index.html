@@ -428,6 +428,85 @@ let upcomingReady = false, upcomingAbort = null;
 // and on return to the page, instead of round 1's wantPlaying=false
 // which made lock-screen/watch play a dead end.
 let pendingPlay = false, playRetries = 0, blobRetriedFor = null;
+// Mac Pixel Buds resume (v1.2.86, Andrew Dec 24, 2026): Buds out /
+// tab left alone for a while, then no auto-resume. Three holes:
+// (a) a system pause (Buds removed, route change, Safari reclaim)
+// looked identical to Andrew pausing, so intent was forgotten;
+// (b) the pendingPlay watchdog gave up after 6 retries (~18s),
+// so a rejected background advance stayed silent forever;
+// (c) Safari discarding/freezing a long-idle tab reloaded the
+// page with current=null -- nothing left to resume. Now explicit
+// pauses are stamped, system pauses keep wantPlaying and resume
+// on return/focus/Buds-reconnect, the watchdog never gives up
+// while intent stands, and playback state persists across a
+// tab discard so Buds play / one tap resumes mid-song.
+let explicitPauseAt = 0, systemPaused = false, lastSaveAt = 0;
+function markExplicitPause(){
+  explicitPauseAt = Date.now(); systemPaused = false;
+  wantPlaying = false; pendingPlay = false; savePlaybackState(true);
+}
+function savePlaybackState(force){
+  const now = Date.now();
+  if (!force && now - lastSaveAt < 5000) return;
+  lastSaveAt = now;
+  try {
+    if (!current){ localStorage.removeItem('jukebox-playback'); return; }
+    localStorage.setItem('jukebox-playback', JSON.stringify({
+      track: current, queue: queue.slice(0, 500), queuePos,
+      time: audio.currentTime || 0, wantPlaying, shuffle, repeat,
+      savedAt: now }));
+  } catch(e){}
+}
+function restorePlayback(){
+  if (current) return;
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('jukebox-playback') || 'null'); }
+  catch(e){}
+  if (!saved || !saved.track || !saved.track.id) return;
+  if (Date.now() - (saved.savedAt || 0) > 24 * 3600 * 1000) return;
+  const t = saved.track;
+  current = t; rememberTrack(t);
+  queue = Array.isArray(saved.queue) && saved.queue.length
+    ? saved.queue : [t.id];
+  queuePos = Math.min(Math.max(saved.queuePos || 0, 0), queue.length - 1);
+  if (queue[queuePos] !== t.id){
+    const at = queue.indexOf(t.id);
+    if (at >= 0) queuePos = at; else { queue.unshift(t.id); queuePos = 0; } }
+  shuffle = !!saved.shuffle; repeat = saved.repeat || 0;
+  $('shuffleBtn').classList.toggle('on', shuffle);
+  $('shuffleBtn').setAttribute('aria-pressed', String(shuffle));
+  $('repeatBtn').classList.toggle('on', repeat > 0);
+  $('repeatBtn').setAttribute('aria-pressed', String(repeat > 0));
+  $('repeatBtn').textContent = repeat === 2 ? '🔂' : '🔁';
+  wantPlaying = !!saved.wantPlaying;
+  systemPaused = wantPlaying; pendingPlay = wantPlaying;
+  audio.volume = 1; audio.muted = false; audio.loop = !!t.loop;
+  audio.src = streamUrl(t);
+  const seekTo = saved.time || 0;
+  if (seekTo > 1){
+    const onMeta = ()=>{ audio.removeEventListener('loadedmetadata', onMeta);
+      try { audio.currentTime = Math.min(seekTo,
+        isFinite(audio.duration) ? audio.duration : seekTo); } catch(e){} };
+    audio.addEventListener('loadedmetadata', onMeta);
+  }
+  $('nowTitle').textContent = t.title || t.filename;
+  $('nowArtist').textContent = [t.artist || 'Unknown artist',
+    t.album || t.folder].filter(Boolean).join(' · ');
+  $('nowArt').src = t.art ? artUrl(t) : '';
+  $('nowArt').style.visibility = t.art ? 'visible' : 'hidden';
+  $('cur').textContent = fmt(seekTo);
+  $('dur').textContent = fmt(t.duration);
+  $('playBtn').textContent = '▶';
+  setMediaMetadata(t); bindMediaSession(); setPlaybackState('paused');
+  updateQueueInfo(); prepareUpcoming();
+  if (wantPlaying){
+    // Autoplay will usually be rejected without a gesture; the
+    // rejection keeps pendingPlay, and Buds play / first tap /
+    // focus resumes. Truthful status either way.
+    tryPlay(true);
+    toast('Resuming where you left off — tap play if it stays paused');
+  }
+}
 let lastProgressAt = Date.now(), lastTime = 0, stallRetries = 0, recovering = false;
 let scrubbing = false, scrubTarget = null, scrubTrackId = null;
 // Tap-to-load (v1.2.26): a tapped song downloads in the background
@@ -1072,7 +1151,7 @@ function playTrack(t, keepErrorStreak){
   const fromBlob = blobCache.has(blobKey(t));
   startingTrackId = t.id;
   current=t; rememberTrack(t); if (!keepErrorStreak) errorStreak=0;
-  wantPlaying=true; pendingPlay=false; playRetries=0;
+  wantPlaying=true; pendingPlay=false; playRetries=0; systemPaused=false;
   recovering=false; stallRetries=0;
   lastTime=0; lastProgressAt=Date.now();
   scrubbing=false; scrubTarget=null; scrubTrackId=null;
@@ -1123,7 +1202,7 @@ function next(auto){
   if (!queue.length) return;
   if (auto && repeat===0 && !shuffle && queuePos>=queue.length-1
       && !queueWraps()){
-    wantPlaying=false; pendingPlay=false; setPlaybackState('none');
+    markExplicitPause(); setPlaybackState('none');
     $('playBtn').textContent='▶'; return; }
   // Synchronous advance into the preloaded track: no fetch between
   // 'ended' and play(), which is what iOS background playback needs.
@@ -1145,9 +1224,10 @@ $('prevBtn').onclick=()=>{ cancelPendingLoad();
 function togglePlay(){
   if (!current){ shufflePlay(); return; }
   if (audio.paused){ wantPlaying=true; pendingPlay=false; playRetries=0;
+    systemPaused=false;
     if (audio.ended) audio.currentTime=0; tryPlay(); }
   else { cancelPendingLoad();
-    wantPlaying=false; pendingPlay=false; audio.pause(); } }
+    markExplicitPause(); audio.pause(); } }
 $('playBtn').onclick=togglePlay;
 // Spacebar pause/unpause (v1.2.74, Andrew Dec 16, 2026, Mac):
 // the de facto player key did nothing here. It must not hijack
@@ -1226,6 +1306,7 @@ audio.addEventListener('canplay',()=>{
 });
 audio.addEventListener('progress', updateFirstLoad);
 audio.addEventListener('playing',()=>{ recovering=false; stopFirstLoad();
+  systemPaused=false; savePlaybackState(true);
   if (current && startingTrackId === current.id)
     startingTrackId = null;
   pendingPlay=false; playRetries=0; lastProgressAt=Date.now();
@@ -1234,6 +1315,14 @@ audio.addEventListener('playing',()=>{ recovering=false; stopFirstLoad();
   if (wantPlaying && upcomingPos === null) prepareUpcoming(); });
 audio.addEventListener('pause',()=>{ $('playBtn').textContent='▶';
   if (!wantPlaying){ pendingPlay=false; startingTrackId = null; stopFirstLoad(); }
+  else if (!audio.ended && !unlocking && !recovering
+      && Date.now() - explicitPauseAt > 1500 && current){
+    // Nobody here asked to pause: Buds removed / route change /
+    // Safari reclaim. Keep intent; resume on return (below).
+    // Not retried while hidden -- output may now be the speakers.
+    systemPaused = true;
+  }
+  savePlaybackState(true);
   setPlaybackState('paused'); updatePositionState(); });
 audio.addEventListener('loadedmetadata',updatePositionState);
 audio.addEventListener('ended',()=>{
@@ -1249,7 +1338,7 @@ audio.addEventListener('ended',()=>{
 });
 function recoverStall(){
   if (!current || recovering || !wantPlaying) return;
-  if (++stallRetries > 3){ wantPlaying=false; setPlaybackState('paused');
+  if (++stallRetries > 3){ markExplicitPause(); setPlaybackState('paused');
     toast('Stream stalled — tap play to retry'); return; }
   recovering=true;
   const pos=audio.currentTime, id=current.id;
@@ -1274,7 +1363,7 @@ audio.addEventListener('error',()=>{
     audio.src = streamUrl(current); tryPlay(true); return; }
   // A mid-song network drop is a stall to recover from, not a bad file.
   if (wantPlaying && stallRetries < 2){ recoverStall(); return; }
-  if (++errorStreak>5){ wantPlaying=false; setPlaybackState('paused');
+  if (++errorStreak>5){ markExplicitPause(); setPlaybackState('paused');
     toast('Several tracks failed — stopping'); return; }
   toast('That file would not play, skipping');
   const t=upcomingTrack, pos=upcomingPos;
@@ -1288,8 +1377,15 @@ setInterval(()=>{
   // (this timer is throttled in background, which spaces retries)
   // instead of sitting silent until the page is foregrounded.
   if (pendingPlay && audio.paused && !audio.ended){
-    if (++playRetries <= 6) tryPlay(true); else pendingPlay = false;
+    // Never give up while intent stands (v1.2.86): fast retries
+    // first, then a slow knock (~30s) so a long-backgrounded tab
+    // still resumes instead of sitting silent. Hidden tabs get
+    // throttled timers, which spaces this further on its own.
+    if (++playRetries <= 6 || playRetries % 10 === 0) tryPlay(true);
     return; }
+  if (systemPaused && wantPlaying && audio.paused && !audio.ended
+      && !document.hidden && document.hasFocus()){
+    resumeIfWanted(); return; }
   if (audio.paused || audio.ended) return;
   // iOS throttles timers/timeupdate screen-off, so lastProgressAt
   // can look ancient while the song plays fine; recovering then
@@ -1304,7 +1400,9 @@ setInterval(()=>{
 // If iOS paused us behind our back (interruption, background reclaim)
 // but the user never asked to pause, resume when we surface again.
 function resumeIfWanted(){
-  if (!wantPlaying || !current) return;
+  if ((!wantPlaying && !systemPaused) || !current) return;
+  wantPlaying = true; systemPaused = false;
+  bindMediaSession(); setMediaMetadata(current);
   if (audio.ended){ next(true); return; } // advance that never landed
   if (audio.paused){ playRetries = 0; tryPlay(true); }
 }
@@ -1313,10 +1411,29 @@ document.addEventListener('visibilitychange',()=>{
     // Last chance to have next-song bytes in hand before iOS
     // throttles us: kick the prefetch as we leave the foreground.
     if (wantPlaying && current && upcomingPos === null) prepareUpcoming();
+    savePlaybackState(true);
   } else { resumePendingLoad(); resumeIfWanted(); } });
 window.addEventListener('pageshow',()=>{ resumePendingLoad(); resumeIfWanted(); });
 window.addEventListener('online',()=>{ resumePendingLoad(); resumeIfWanted(); });
+// Mac app-switch return fires focus, not visibilitychange, when
+// the Safari window stayed visible behind another app.
+window.addEventListener('focus',()=>{ resumePendingLoad(); resumeIfWanted(); });
+document.addEventListener('resume',()=>{ resumePendingLoad(); resumeIfWanted(); });
+document.addEventListener('freeze',()=>savePlaybackState(true));
+window.addEventListener('pagehide',()=>savePlaybackState(true));
+// Buds reconnecting is an audio-device change: if a system pause
+// (Buds out) is why we stopped, putting them back resumes.
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener)
+  navigator.mediaDevices.addEventListener('devicechange',()=>{
+    if (systemPaused && wantPlaying && current)
+      setTimeout(resumeIfWanted, 800); });
+// A rejected autoplay (restored tab) resumes on first interaction
+// anywhere -- that click is the gesture Safari was waiting for.
+document.addEventListener('pointerdown',()=>{
+  if (pendingPlay && wantPlaying && current && audio.paused) resumeIfWanted();
+});
 audio.addEventListener('timeupdate',()=>{
+  savePlaybackState(false);
   if (Math.abs(audio.currentTime - lastTime) > 0.25){
     lastTime=audio.currentTime; lastProgressAt=Date.now(); }
   updatePositionState();
@@ -1413,11 +1530,12 @@ function bindMediaSession(){
   const on = (name, fn) => { try {
     navigator.mediaSession.setActionHandler(name, fn); } catch(e){} };
   on('play', ()=>{ wantPlaying=true; pendingPlay=false; playRetries=0;
+    systemPaused=false;
     if (audio.ended){ if (upcomingTrack) next(false);
       else { audio.currentTime=0; tryPlay(true); } }
     else tryPlay(true); });
-  on('pause', ()=>{ wantPlaying=false; pendingPlay=false; audio.pause(); });
-  on('stop', ()=>{ wantPlaying=false; pendingPlay=false; audio.pause(); });
+  on('pause', ()=>{ markExplicitPause(); audio.pause(); });
+  on('stop', ()=>{ markExplicitPause(); audio.pause(); });
   on('nexttrack', ()=>{ wantPlaying=true; next(false); });
   on('previoustrack', ()=>{ wantPlaying=true;
     if (audio.currentTime > 3){ audio.currentTime=0; tryPlay(true); }
@@ -1462,7 +1580,8 @@ bootStage(10, 'Loading your library…');
 (async()=>{ let ok=true;
   try{ await Promise.all([loadStats(), loadFolders()]);
     bootStage(55, 'Loading your library…');
-    await loadPage(); bootStage(90, 'Loading your library…'); }
+    await loadPage(); bootStage(90, 'Loading your library…');
+    restorePlayback(); }
   catch(e){ ok=false; $('stats').textContent='Could not load the library.'; }
   if (embeddedBoot){
     try{ window.parent.postMessage({type:'launcher-service-ready',
