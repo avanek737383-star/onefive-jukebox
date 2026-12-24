@@ -1020,12 +1020,22 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"seekEl.addEventListener('pointercancel'", body)
         self.assertIn(b"seekEl.addEventListener('pointerup'", body)
         self.assertIn(b"audio.addEventListener('seeked'", body)
-        # Hover scrub preview (v1.2.87): mouse/pen hover floats the
-        # timestamp + delta at the cursor with a ghost marker;
-        # touch explicitly excluded, click seek unchanged.
+        # Hover scrub preview (v1.2.87; v1.2.88 timestamp only,
+        # no +/- delta, plus live track split): mouse/pen hover
+        # floats the timestamp at the cursor with a ghost marker;
+        # touch gets no tooltip, click seek unchanged. Left of
+        # the hover/hold/drag point is default pink, right is
+        # the same pink grayed, repainted via --seek-split.
         self.assertIn(b'id="seekTip"', body)
         self.assertIn(b'id="seekGhost"', body)
         self.assertIn(b"function showSeekTip(clientX)", body)
+        self.assertIn(b"seekTip.textContent = fmt(target)", body)
+        self.assertNotIn(b"dTxt", body)
+        self.assertNotIn(b"<small>' + dTxt", body)
+        self.assertIn(b"function paintSeekSplit(ratio)", body)
+        self.assertIn(b"--seek-split", body)
+        self.assertIn(b"rgba(255,93,162,.30)", body)
+        self.assertIn(b"paintSeekSplit(seekHoverRatio(e.clientX))", body)
         self.assertIn(b"e.pointerType === 'touch'", body)
         self.assertIn(b"seekEl.addEventListener('pointermove'", body)
         self.assertIn(b"seekEl.addEventListener('pointerleave', hideSeekTip)", body)

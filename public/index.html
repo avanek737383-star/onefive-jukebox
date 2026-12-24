@@ -210,12 +210,31 @@
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #seekRow { display:flex; align-items:center; gap:10px; margin-top:8px; font-size:12px; color:var(--muted); }
   /* Hover scrub preview (v1.2.87, Andrew Dec 24, 2026): mouse/pen
-     hover over the timeline floats the timestamp at the cursor
-     (plus delta from now) with a ghost marker on the track, and
-     clicking seeks exactly there. Touch never sees it -- finger
-     scrubbing already previews in the elapsed label. */
+     hover over the timeline floats only the timestamp at the
+     cursor (v1.2.88: no +/- delta) with a ghost marker on the
+     track, and clicking seeks exactly there. Touch never sees
+     the tooltip -- finger scrubbing already previews in the
+     elapsed label. Track split (v1.2.88): left of the hover /
+     hold / drag point (or the playhead when idle) is the default
+     pink; right of it is the same pink grayed out, repainted
+     live as the point moves. */
   #seekWrap { flex:1; position:relative; display:flex; align-items:center; }
-  #seek { flex:1; width:100%; accent-color:#ff5da2; cursor:pointer; }
+  #seek { flex:1; width:100%; cursor:pointer; -webkit-appearance:none;
+    appearance:none; background:transparent; --seek-split:8px;
+    height:20px; margin:0; }
+  #seek::-webkit-slider-runnable-track { height:6px; border-radius:3px;
+    background:linear-gradient(to right, #ff5da2 0, #ff5da2 var(--seek-split),
+      rgba(255,93,162,.30) var(--seek-split), rgba(255,93,162,.30) 100%); }
+  #seek::-webkit-slider-thumb { -webkit-appearance:none; appearance:none;
+    width:16px; height:16px; margin-top:-5px; border-radius:50%;
+    background:#ff5da2; border:2px solid #fff;
+    box-shadow:0 1px 5px rgba(0,0,0,.45); }
+  #seek::-moz-range-track { height:6px; border-radius:3px;
+    background:linear-gradient(to right, #ff5da2 0, #ff5da2 var(--seek-split),
+      rgba(255,93,162,.30) var(--seek-split), rgba(255,93,162,.30) 100%); }
+  #seek::-moz-range-thumb { width:12px; height:12px; border-radius:50%;
+    background:#ff5da2; border:2px solid #fff;
+    box-shadow:0 1px 5px rgba(0,0,0,.45); }
   #seekTip { position:absolute; bottom:calc(100% + 10px); left:0;
     transform:translate(-50%, 4px); padding:5px 10px; border-radius:9px;
     background:rgba(20,16,40,.94); color:#fff; font-size:13px;
@@ -223,7 +242,6 @@
     pointer-events:none; opacity:0; transition:opacity .12s ease,
     transform .12s ease; box-shadow:0 6px 20px rgba(0,0,0,.4);
     z-index:60; }
-  #seekTip small { font-weight:500; opacity:.75; margin-left:6px; }
   #seekTip::after { content:''; position:absolute; top:100%; left:50%;
     transform:translateX(-50%); border:6px solid transparent;
     border-top-color:rgba(20,16,40,.94); border-bottom:0; }
@@ -1206,7 +1224,7 @@ function playTrack(t, keepErrorStreak){
   tryPlay();
   $('nowTitle').textContent=t.title||t.filename;
   $('cur').textContent='0:00'; $('dur').textContent=fmt(t.duration);
-  $('seek').value=0;
+  $('seek').value=0; paintSeekSplit();
   $('nowArtist').textContent=[t.artist||'Unknown artist',t.album||t.folder].filter(Boolean).join(' · ');
   updateQueueInfo();
   $('nowArt').src=t.art?artUrl(t):'';
@@ -1471,6 +1489,7 @@ audio.addEventListener('timeupdate',()=>{
   const dur = knownDuration();
   $('dur').textContent=fmt(dur || null);
   if (dur) $('seek').value=Math.round(1000*audio.currentTime/dur);
+  paintSeekSplit();
 });
 // Scrubbing (v1.2.25): dragging the seek bar previews the target
 // time live in the elapsed label, and the seek itself commits on
@@ -1480,6 +1499,14 @@ audio.addEventListener('timeupdate',()=>{
 // still read 15:44 (Andrew, Dec 16, 2026). Preview-then-commit
 // also avoids hammering the element with seeks mid-drag.
 const seekEl = $('seek');
+// Track split paint (v1.2.88): ratio null = current thumb/playhead.
+function paintSeekSplit(ratio){
+  const el = $('seek');
+  const r = ratio == null ? Number(el.value) / 1000
+    : Math.min(1, Math.max(0, ratio));
+  el.style.setProperty('--seek-split',
+    'calc(8px + ' + r + ' * (100% - 16px))');
+}
 function previewSeek(){
   if (!current) return null;
   const dur = knownDuration();
@@ -1487,6 +1514,7 @@ function previewSeek(){
   if (!scrubbing || !scrubTrackId) scrubTrackId = current.id;
   scrubbing = true;
   scrubTarget = dur * Number(seekEl.value) / 1000;
+  paintSeekSplit();
   $('cur').textContent = fmt(scrubTarget);
   $('dur').textContent = fmt(dur);
   return scrubTarget;
@@ -1497,10 +1525,12 @@ function restoreSeekUi(){
   const dur = knownDuration();
   $('dur').textContent = fmt(dur || null);
   if (dur) seekEl.value = Math.round(1000 * audio.currentTime / dur);
+  paintSeekSplit();
 }
-seekEl.addEventListener('pointerdown', ()=>{
+seekEl.addEventListener('pointerdown', e=>{
   scrubbing = true;
   scrubTrackId = current && current.id;
+  paintSeekSplit(seekHoverRatio(e.clientX));
 });
 seekEl.addEventListener('input', previewSeek);
 seekEl.addEventListener('change', ()=>{
@@ -1518,6 +1548,7 @@ seekEl.addEventListener('change', ()=>{
     // the 17s stall, Dec 19, 2026) must actually resume playback.
     if (wantPlaying && audio.paused) tryPlay(true);
     $('cur').textContent = fmt(audio.currentTime);
+    paintSeekSplit();
     updatePositionState();
   } else restoreSeekUi();
 });
@@ -1528,7 +1559,7 @@ seekEl.addEventListener('pointercancel', ()=>{
 // would leave scrubbing stuck on and freeze the label: if 'change'
 // has not claimed the release by the next tick, restore the UI.
 seekEl.addEventListener('pointerup', ()=>{
-  setTimeout(()=>{ if (scrubbing) restoreSeekUi(); }, 0);
+  setTimeout(()=>{ if (scrubbing) restoreSeekUi(); else paintSeekSplit(); }, 0);
 });
 // Hover scrub preview (v1.2.87): mouse/pen only. Ratio math uses
 // the same thumb-inset mapping the native range uses for clicks,
@@ -1545,10 +1576,8 @@ function showSeekTip(clientX){
   const dur = knownDuration();
   if (!dur) return;
   const ratio = seekHoverRatio(clientX), target = dur * ratio;
-  const delta = Math.round(target - audio.currentTime);
-  const dTxt = delta === 0 ? 'now'
-    : (delta > 0 ? '+' : '\u2212') + fmt(Math.abs(delta));
-  seekTip.innerHTML = fmt(target) + '<small>' + dTxt + '</small>';
+  paintSeekSplit(ratio);
+  seekTip.textContent = fmt(target);
   const wrapW = seekEl.parentElement.clientWidth;
   const px = 8 + ratio * Math.max(1, wrapW - 16);
   seekTip.style.left = Math.min(wrapW - 34, Math.max(34, px)) + 'px';
@@ -1557,9 +1586,13 @@ function showSeekTip(clientX){
 }
 function hideSeekTip(){
   seekTip.classList.remove('on'); seekGhost.classList.remove('on');
+  if (!scrubbing) paintSeekSplit();
 }
 seekEl.addEventListener('pointermove', e=>{
-  if (e.pointerType === 'touch') return;
+  if (e.pointerType === 'touch'){
+    if (scrubbing) paintSeekSplit(seekHoverRatio(e.clientX));
+    return;
+  }
   showSeekTip(e.clientX);
 });
 seekEl.addEventListener('pointerleave', hideSeekTip);
@@ -1569,6 +1602,7 @@ audio.addEventListener('seeked', ()=>{
   $('cur').textContent = fmt(audio.currentTime);
   const dur = knownDuration();
   if (dur) seekEl.value = Math.round(1000 * audio.currentTime / dur);
+  paintSeekSplit();
   updatePositionState();
 });
 // Watch / lock-screen / Dynamic Island controls (v1.2.20): Andrew's
