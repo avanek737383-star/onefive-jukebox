@@ -1081,6 +1081,21 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"'Range': 'bytes=' + state.received + '-'", body)
         self.assertIn(b"Paused, resumes on return", body)
         self.assertIn(b"resumePendingLoad(); resumeIfWanted()", body)
+        # Loading pill stuck over playing song (v1.2.89, Andrew
+        # Dec 26, 2026): left the app mid-download, came back to
+        # Project M playing at 0:26 with the pill frozen at 52%.
+        # Playback of the same track supersedes its download, a
+        # frozen in-flight fetch restarts via Range on return
+        # (runId makes the frozen run stale), and the buffering
+        # pill hides once sound is actually playing.
+        self.assertIn(b"if (pendingLoad && pendingLoad.id === t.id) "
+                      b"cancelPendingLoad();", body)
+        self.assertIn(b"state.id === current.id && !audio.paused", body)
+        self.assertIn(b"state.lastByteAt", body)
+        self.assertIn(b"state.runId !== runId", body)
+        self.assertIn(b"Date.now() - (state.lastByteAt || 0) > 10000",
+                      body)
+        self.assertIn(b"!audio.paused && audio.currentTime > 0", body)
         # Same-song double-click (v1.2.40, Andrew Dec 16, 2026):
         # clicking the song already loading/starting is ignored
         # instead of cancelling and restarting it a couple of

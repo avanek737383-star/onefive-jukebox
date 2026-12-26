@@ -977,6 +977,10 @@ function stopFirstLoad(){
 }
 function updateFirstLoad(){
   if (!firstLoad || pendingLoad || !current || current.id !== firstLoad.id) return;
+  // Sound is actually coming out: the buffering pill has no
+  // business staying up even if a 'playing' event was missed
+  // while backgrounded (Andrew, Dec 26, 2026).
+  if (!audio.paused && audio.currentTime > 0){ stopFirstLoad(); return; }
   const dur = knownDuration() || firstLoad.duration || 0;
   let end = 0;
   try { for (let i = 0; i < audio.buffered.length; i++)
@@ -1019,14 +1023,38 @@ function pausePendingLoad(state, why){
 }
 function resumePendingLoad(){
   const state = pendingLoad;
-  if (!state || !state.paused) return;
-  clearTimeout(state.retryTimer);
-  state.paused = false; state.resumed = state.received > 0;
-  runPendingLoad(state);
+  if (!state) return;
+  // The tapped song is already the one playing (auto-advance /
+  // resume beat the download while Andrew was out of the app,
+  // Dec 26, 2026: pill stuck at 52% over a playing Project M).
+  // Playback supersedes the download; the pill must not claim
+  // the song is still loading.
+  if (current && state.id === current.id && !audio.paused){
+    cancelPendingLoad(); return; }
+  if (state.paused){
+    clearTimeout(state.retryTimer);
+    state.paused = false; state.resumed = state.received > 0;
+    runPendingLoad(state);
+    return;
+  }
+  // Not paused, but no bytes for a while: iOS froze the fetch
+  // in the background and reader.read() may never settle, so
+  // the old resume (paused-only) left the pill frozen forever.
+  // Restart from the exact byte via Range; bumping runId makes
+  // the frozen run stale so its late abort cannot pause this one.
+  if (Date.now() - (state.lastByteAt || 0) > 10000){
+    state.runId = (state.runId || 0) + 1;
+    if (state.abort){ try { state.abort.abort(); } catch(e){} }
+    state.resumed = state.received > 0;
+    state.lastByteAt = Date.now();
+    runPendingLoad(state);
+  }
 }
 async function runPendingLoad(state){
   const t = state.t, data = state.data;
-  const stale = () => pendingLoad !== state;
+  const runId = (state.runId = (state.runId || 0) + 1);
+  const stale = () => pendingLoad !== state || state.runId !== runId;
+  state.lastByteAt = Date.now();
   const ctrl = ('AbortController' in window) ? new AbortController() : null;
   state.abort = ctrl; state.timedOut = false;
   // Stall watchdog: 20s with no bytes = pause, keep every chunk
@@ -1069,11 +1097,13 @@ async function runPendingLoad(state){
           const {done, value} = await reader.read();
           if (done) break;
           state.chunks.push(value); state.received += value.length;
+          state.lastByteAt = Date.now();
           if (stale()){ try { reader.cancel(); } catch(e){} return; }
           if (!transcoded && state.received > 160 * 1024 * 1024){
             try { reader.cancel(); } catch(e){}
             clearTimeout(stallTimer);
-            state.commit(); return; // stream it; do not hold in RAM
+            if (!stale()) state.commit();
+            return; // stream it; do not hold in RAM
           }
           const received = state.received, total = state.total;
           if (total) showNextLoad(t,
@@ -1094,7 +1124,8 @@ async function runPendingLoad(state){
       blobCache.set(blobKey(t), URL.createObjectURL(blob));
     }
     showNextLoad(t, 100);
-    setTimeout(state.commit, 350); // let 100% register, then switch
+    // let 100% register, then switch (unless superseded meanwhile)
+    setTimeout(()=>{ if (!stale()) state.commit(); }, 350);
   } catch(e){
     clearTimeout(stallTimer);
     if (stale()) return; // superseded tap: silent
@@ -1115,7 +1146,8 @@ async function loadThenPlay(t, data){
   const token = (loadThenPlay._n = (loadThenPlay._n || 0) + 1);
   const state = {id:t.id, token, abort:null, t, data, chunks:[],
                  received:0, total:t.size || 0, type:'audio/mpeg',
-                 paused:false, resumed:false, retryTimer:null};
+                 paused:false, resumed:false, retryTimer:null,
+                 lastByteAt:Date.now(), runId:0};
   pendingLoad = state;
   state.commit = () => {
     if (pendingLoad !== state) return;
@@ -1189,6 +1221,12 @@ async function playAt(pos){
   catch(e){ toast('Could not load that track'); }
 }
 function playTrack(t, keepErrorStreak){
+  // Starting this track by any path (next, auto-advance, error
+  // skip, resume) supersedes a background download of the same
+  // track; leaving it alive kept the Loading pill up over the
+  // playing song (Andrew, Dec 26, 2026). A pending load of a
+  // DIFFERENT track is the tap-to-load flow and stays.
+  if (pendingLoad && pendingLoad.id === t.id) cancelPendingLoad();
   const sameTrack = current && current.id === t.id;
   const wasPaused = audio.paused, hadCurrent = !!current;
   const fromBlob = blobCache.has(blobKey(t));
@@ -1349,6 +1387,8 @@ audio.addEventListener('canplay',()=>{
 });
 audio.addEventListener('progress', updateFirstLoad);
 audio.addEventListener('playing',()=>{ recovering=false; stopFirstLoad();
+  if (pendingLoad && current && pendingLoad.id === current.id)
+    cancelPendingLoad(); // playing song is never "still loading" 
   systemPaused=false; savePlaybackState(true);
   if (current && startingTrackId === current.id)
     startingTrackId = null;

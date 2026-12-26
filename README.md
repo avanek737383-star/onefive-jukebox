@@ -11,6 +11,16 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Loading pill never outlives playback (v1.2.89, Dec 26, 2026):
+  Andrew left the app mid-download and came back to the 47-minute
+  Project M track playing with the pill frozen at 52%. Two holes:
+  a track that starts playing by another path (auto-advance /
+  resume) now cancels its own background download, and a fetch
+  iOS froze in the background (not paused, just never settling)
+  restarts from the exact byte via Range on return instead of
+  sitting frozen. The buffering pill also hides the moment sound
+  is actually playing, even if the 'playing' event was missed.
+
 - Hover scrub preview (v1.2.87, Dec 24, 2026; refined v1.2.88):
   with a mouse/pen, hovering the timeline floats only the
   timestamp at the cursor (no +/- delta) with a ghost marker on
