@@ -1048,7 +1048,7 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b'id="nextLoad"', body)
         self.assertIn(b"function loadThenPlay(t, data)", body)
         self.assertIn(b"function showNextLoad(t, pct, verb)", body)
-        self.assertIn(b"function cancelPendingLoad()", body)
+        self.assertIn(b"function cancelPendingLoad(keepTap)", body)
         self.assertIn(b"r.body.getReader()", body)
         self.assertIn(b"Math.min(99, Math.floor(100 * received / total))",
                       body)
@@ -1089,13 +1089,38 @@ class JukeboxTest(unittest.TestCase):
         # (runId makes the frozen run stale), and the buffering
         # pill hides once sound is actually playing.
         self.assertIn(b"if (pendingLoad && pendingLoad.id === t.id) "
-                      b"cancelPendingLoad();", body)
+                      b"cancelPendingLoad(true);", body)
         self.assertIn(b"state.id === current.id && !audio.paused", body)
         self.assertIn(b"state.lastByteAt", body)
         self.assertIn(b"state.runId !== runId", body)
         self.assertIn(b"Date.now() - (state.lastByteAt || 0) > 10000",
                       body)
         self.assertIn(b"!audio.paused && audio.currentTime > 0", body)
+        # Stalled-connection honesty (v1.2.90, Andrew Dec 26,
+        # 2026): YMCA Wi-Fi collapsed mid-load. Pill shows on
+        # tap before the queue fetch, same-song re-taps during
+        # queue-build are ignored, manual tap aborts the
+        # next-track prefetch, in-app stalls say "Connection
+        # stalled" and retry in 4s (not "resumes on return"
+        # + 15s), and search keeps previous results with a
+        # Searching note, aborts stale requests, times out,
+        # and offers an exact Retry.
+        self.assertIn(b"let tapLoadId = null;", body)
+        self.assertIn(b"tapLoadId === t.id", body)
+        self.assertIn(b"showNextLoad(t, resumePct);", body)
+        self.assertIn(b"Could not load that song", body)
+        self.assertIn(b"function pauseUpcomingPrefetch()", body)
+        self.assertIn(b"pauseUpcomingPrefetch(); // the tap wins", body)
+        self.assertIn("Connection stalled \\u2014 retrying".encode(), body)
+        self.assertIn(b"setTimeout(resumePendingLoad, 4000)", body)
+        self.assertNotIn(b"setTimeout(resumePendingLoad, 15000)", body)
+        self.assertIn(b'id="searching"', body)
+        self.assertIn(b"$('searching').hidden = false;", body)
+        self.assertIn(b"let listAbort = null;", body)
+        self.assertIn(b"{signal, timeout:10000}", body)
+        self.assertIn(b"throw new Error('timeout')", body)
+        self.assertIn(b"$('more').textContent = 'Retry';", body)
+        self.assertIn(b"swap in only on success", body)
         # Same-song double-click (v1.2.40, Andrew Dec 16, 2026):
         # clicking the song already loading/starting is ignored
         # instead of cancelling and restarting it a couple of

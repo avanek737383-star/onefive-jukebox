@@ -395,6 +395,7 @@
   </select>
 </div>
 <div class="fuzzyNote" id="fuzzyNote" hidden>No exact match — showing close matches.</div>
+<div class="fuzzyNote" id="searching" hidden>Searching…</div>
 <div id="list"></div>
 <button id="more" hidden>Load more</button>
 <div class="empty" id="empty" hidden>Nothing matches. Try a different search or folder.</div>
@@ -558,6 +559,11 @@ let scrubbing = false, scrubTarget = null, scrubTrackId = null;
 // is that in-flight tap; a newer tap (or Next/Previous/pause)
 // supersedes it, so a stale load can never switch late.
 let pendingLoad = null; // {id, token, abort}
+// Tap whose queue snapshot is still building (v1.2.90): the
+// pill shows from the tap itself, and re-tapping the same
+// song in that window is ignored instead of spawning a
+// second queue fetch behind the first.
+let tapLoadId = null;
 // First-song load (v1.2.77, Andrew Dec 17, 2026): starting from
 // nothing playing streams synchronously (iOS gesture rule), so
 // there was no percent at all while it buffered. firstLoad shows
@@ -573,6 +579,7 @@ let firstLoad = null, firstLoadTimer = null;
 let startingTrackId = null;
 function sameTapLoading(t){
   return !!t && ((pendingLoad && pendingLoad.id === t.id && !pendingLoad.paused)
+    || tapLoadId === t.id
     || (startingTrackId === t.id && current && current.id === t.id));
 }
 const trackCache = new Map(); // id -> track object (sync prev/next)
@@ -602,8 +609,31 @@ document.querySelectorAll('#controls button').forEach(b=>{
   b.addEventListener('pointerdown',on); b.addEventListener('touchstart',on,{passive:true});
   ['pointerup','pointercancel','pointerleave','touchend','touchcancel']
     .forEach(ev=>b.addEventListener(ev,off)); });
-async function api(path){ const r = await fetch(path); if(!r.ok) throw new Error(r.status);
-  return r.json(); }
+// api() with optional abort + timeout (v1.2.90): a search on a
+// stalled gym connection used to hang forever with no way out
+// and stale keystroke requests queued behind bulk downloads.
+// Callers that pass a signal can cancel superseded requests;
+// timeout rejects as Error('timeout') so the UI can say so and
+// offer a retry instead of spinning silently.
+async function api(path, opts){
+  opts = opts || {};
+  const ctrl = ('AbortController' in window) ? new AbortController() : null;
+  let timer = null, timedOut = false;
+  if (ctrl && opts.signal){
+    if (opts.signal.aborted) ctrl.abort();
+    else opts.signal.addEventListener('abort', ()=>ctrl.abort(), {once:true});
+  }
+  if (ctrl && opts.timeout)
+    timer = setTimeout(()=>{ timedOut = true; ctrl.abort(); }, opts.timeout);
+  try {
+    const r = await fetch(path, ctrl ? {signal: ctrl.signal} : undefined);
+    if (!r.ok) throw new Error(r.status);
+    return await r.json();
+  } catch(e){
+    if (timedOut) throw new Error('timeout');
+    throw e;
+  } finally { clearTimeout(timer); }
+}
 
 async function loadStats(){
   try { const s = await api('api/stats');
@@ -688,11 +718,13 @@ const byTitle = (a,b)=>(a.title||a.filename||'').localeCompare(
   b.title||b.filename||'', undefined, {numeric:true, sensitivity:'base'})
   || (a.artist||'').localeCompare(b.artist||'', undefined,
     {numeric:true, sensitivity:'base'});
-async function loadFavorites(){
+async function loadFavorites(signal){
   if (favTracks) return favTracks;
   const tracks=[];
   for (const id of favs){
-    try { tracks.push(await api('api/track/'+id)); } catch(e){}
+    try { tracks.push(await api('api/track/'+id,
+      {signal, timeout:10000})); }
+    catch(e){ if (signal && signal.aborted) throw e; }
   }
   tracks.sort(byTitle);
   favTracks = tracks;
@@ -718,17 +750,23 @@ function emptyMessage(ctx){
     return 'This folder is empty.';
   return 'No songs found in the library.';
 }
+let listAbort = null; // cancels a superseded search/list fetch
 async function loadPage(gen, ctx){
   gen = gen == null ? listGen : gen; ctx = ctx || listCtx;
   if (pageLoading) return;
   pageLoading = true;
   const off = offset;
+  if (listAbort){ try { listAbort.abort(); } catch(e){} }
+  const ctrl = ('AbortController' in window) ? new AbortController() : null;
+  listAbort = ctrl;
+  const signal = ctrl ? ctrl.signal : undefined;
   try {
     if (ctx.favOnly){
       $('fuzzyNote').hidden = true;
-      const tracks=await loadFavorites();
+      const tracks=await loadFavorites(signal);
       if (gen !== listGen) return; // a newer list replaced this one
       total=tracks.length;
+      if (off === 0) $('list').innerHTML=''; // swap in only on success
       const slice=tracks.slice(off, off+200);
       slice.forEach(t=>{ rememberTrack(t);
         $('list').appendChild(rowEl(t, ctx)); });
@@ -736,9 +774,10 @@ async function loadPage(gen, ctx){
     } else {
       const p=new URLSearchParams({q:ctx.q, folder:ctx.folder,
                                    limit:200, offset:off});
-      const data=await api('api/tracks?'+p);
+      const data=await api('api/tracks?'+p, {signal, timeout:10000});
       if (gen !== listGen) return;
       total=data.total;
+      if (off === 0) $('list').innerHTML=''; // swap in only on success
       $('fuzzyNote').hidden = !data.fuzzy || !total;
       data.tracks.forEach(t=>{ rememberTrack(t);
         $('list').appendChild(rowEl(t, ctx)); });
@@ -748,6 +787,21 @@ async function loadPage(gen, ctx){
     $('empty').textContent = emptyMessage(ctx);
     $('empty').hidden = total !== 0;
     if (total) $('more').textContent='Load more ('+offset.toLocaleString()+' of '+total.toLocaleString()+')';
+    $('searching').hidden = true;
+  } catch(e){
+    if (gen !== listGen || (e && e.name === 'AbortError')) return;
+    // Stalled connection (v1.2.90): previous results stay on
+    // screen, the failure is named, and Load more becomes the
+    // retry -- offset never advanced, so retrying is exact.
+    $('searching').hidden = true;
+    $('more').hidden = false;
+    $('more').textContent = 'Retry';
+    if (!$('list').children.length){
+      $('empty').textContent =
+        'Could not load \u2014 connection stalled. Tap Retry.';
+      $('empty').hidden = false;
+    } else $('empty').hidden = true;
+    toast('Connection stalled \u2014 tap Retry');
   } finally { if (gen === listGen) pageLoading = false; }
 }
 function resetList(){
@@ -755,7 +809,13 @@ function resetList(){
   offset=0; favTracks=null; pageLoading=false;
   $('fuzzyNote').hidden = true;
   $('empty').hidden = true;
-  $('list').innerHTML=''; window.scrollTo(0,0); loadPage(listGen, listCtx);
+  // Keep the previous results visible while the new list loads
+  // (v1.2.90): clearing instantly made a slow search on gym
+  // Wi-Fi look like an empty library. loadPage swaps the rows
+  // in only when the first page actually arrives, and the
+  // Searching note says work is in flight meanwhile.
+  $('searching').hidden = false;
+  window.scrollTo(0,0); loadPage(listGen, listCtx);
 }
 $('more').onclick=()=>loadPage(listGen, listCtx);
 let searchTimer;
@@ -781,7 +841,8 @@ async function buildQueueData(ctx){
   if (ctx.favOnly)
     return {ctx:{...ctx}, ids:(await loadFavorites()).map(t=>t.id)};
   const p=new URLSearchParams({q:ctx.q, folder:ctx.folder});
-  return {ctx:{...ctx}, ids:(await api('api/ids?'+p)).ids};
+  return {ctx:{...ctx}, ids:(await api('api/ids?'+p,
+    {timeout:10000})).ids};
 }
 async function buildQueue(ctx){
   const data = await buildQueueData(ctx);
@@ -923,6 +984,15 @@ function clearUpcoming(){
   upcomingPos = null; upcomingTrack = null; upcomingReady = false;
   if (upcomingAbort){ try { upcomingAbort.abort(); } catch(e){} upcomingAbort = null; }
 }
+// Manual tap wins the bandwidth (v1.2.90): abort the next-track
+// prefetch download so it stops competing with the tapped
+// song's load (and with search) on a weak connection. The
+// upcoming claim (pos/track) stays, so auto-advance still
+// lands on the same track via the network-URL path.
+function pauseUpcomingPrefetch(){
+  if (upcomingAbort){ try { upcomingAbort.abort(); } catch(e){}
+    upcomingAbort = null; }
+}
 function prepareUpcoming(){
   clearUpcoming();
   if (!queue.length || queuePos < 0 || repeat === 2) return;
@@ -995,12 +1065,25 @@ function startFirstLoad(t){
   // iOS 'progress' events are sparse; poll the buffered ranges.
   firstLoadTimer = setInterval(updateFirstLoad, 250);
 }
-function cancelPendingLoad(){
-  if (!pendingLoad) return;
+function cancelPendingLoad(keepTap){
+  // Also supersede a tap still building its queue (v1.2.90):
+  // Next/Previous/pause during that window must not let the
+  // tap switch playback late, and its pill comes down.
+  // keepTap is for playback superseding its own download
+  // (auto-advance/resume): a different tap building its queue
+  // is newer intent and survives.
+  if (!keepTap){
+    playFromList._n = (playFromList._n || 0) + 1;
+    tapLoadId = null;
+  }
+  if (!pendingLoad){
+    if (!firstLoad && !tapLoadId) hideNextLoad();
+    return;
+  }
   pendingLoad.token++; // any in-flight completion is now stale
   clearTimeout(pendingLoad.retryTimer);
   if (pendingLoad.abort){ try { pendingLoad.abort.abort(); } catch(e){} }
-  pendingLoad = null; hideNextLoad();
+  pendingLoad = null; if (!tapLoadId) hideNextLoad();
 }
 // Download the tapped song's bytes with a real percent (reader
 // chunks over Content-Length; a live transcode pipe has no length,
@@ -1012,13 +1095,21 @@ function pausePendingLoad(state, why){
   if (!state || pendingLoad !== state || state.paused) return;
   state.paused = true; state.abort = null;
   const pct = state.total ? Math.min(99, Math.floor(100 * state.received / state.total)) : 0;
-  showNextLoad(state.t, pct, 'Paused, resumes on return —');
-  toast('Load paused at ' + pct + '% — resumes when you return');
-  // Still in the app (gym Wi-Fi hiccup): retry on its own shortly.
-  // Backgrounded/offline: visibility/online handlers resume instead.
+  // Honest wording (v1.2.90, Andrew Dec 26, 2026): this label
+  // used to say "resumes on return" for EVERY failure, even
+  // while Andrew was sitting in the app watching a stalled
+  // gym-Wi-Fi load, then waited 15s before retrying. In-app
+  // stalls say so and retry in 4s; "resumes on return" is
+  // reserved for actually backgrounded/offline, where the
+  // visibility/online handlers resume instead.
   if (!document.hidden && navigator.onLine !== false){
+    showNextLoad(state.t, pct, 'Connection stalled \u2014 retrying \u2014');
+    toast('Connection stalled at ' + pct + '% \u2014 retrying\u2026');
     clearTimeout(state.retryTimer);
-    state.retryTimer = setTimeout(resumePendingLoad, 15000);
+    state.retryTimer = setTimeout(resumePendingLoad, 4000);
+  } else {
+    showNextLoad(state.t, pct, 'Paused, resumes on return —');
+    toast('Load paused at ' + pct + '% — resumes when you return');
   }
 }
 function resumePendingLoad(){
@@ -1030,7 +1121,7 @@ function resumePendingLoad(){
   // Playback supersedes the download; the pill must not claim
   // the song is still loading.
   if (current && state.id === current.id && !audio.paused){
-    cancelPendingLoad(); return; }
+    cancelPendingLoad(true); return; }
   if (state.paused){
     clearTimeout(state.retryTimer);
     state.paused = false; state.resumed = state.received > 0;
@@ -1138,6 +1229,7 @@ async function runPendingLoad(state){
   }
 }
 async function loadThenPlay(t, data){
+  pauseUpcomingPrefetch(); // the tap wins the bandwidth
   if (pendingLoad && pendingLoad.id === t.id && pendingLoad.paused){
     resumePendingLoad(); return; }
   if (sameTapLoading(t)) return;
@@ -1197,8 +1289,34 @@ async function playFromList(t, ctx){
     } catch(e){ /* track already playing; queue stays as-is */ }
     return;
   }
-  const data = await buildQueueData(ctx);
-  if (sameTapLoading(t)) return; // second click while queue built
+  // Pill from the tap itself (v1.2.90, Andrew Dec 26, 2026):
+  // the queue fetch used to run BEFORE any progress showed, so
+  // on stalled gym Wi-Fi the tap looked dead, repeated taps
+  // spawned repeated queue fetches, and the pill only popped
+  // up once the fetch finally returned. Now the pill shows
+  // immediately, same-song re-taps are ignored while the queue
+  // builds, a newer tap supersedes via the generation counter,
+  // and the next-track prefetch yields the bandwidth at once.
+  const gen = (playFromList._n = (playFromList._n || 0) + 1);
+  tapLoadId = t.id;
+  pauseUpcomingPrefetch();
+  const resumePct = (pendingLoad && pendingLoad.id === t.id
+    && pendingLoad.total)
+    ? Math.min(99, Math.floor(100 * pendingLoad.received
+        / pendingLoad.total)) : 0;
+  showNextLoad(t, resumePct);
+  let data;
+  try {
+    data = await buildQueueData(ctx);
+  } catch(e){
+    if (playFromList._n !== gen) return; // newer tap owns the pill
+    tapLoadId = null;
+    if (!pendingLoad) hideNextLoad();
+    toast('Could not load that song \u2014 connection stalled');
+    return;
+  }
+  if (playFromList._n !== gen) return; // superseded while building
+  tapLoadId = null;
   // Tapped track missing from its own list's ids (library changed
   // under us): keep the rest of the results queued behind it
   // instead of collapsing to a one-song queue that just stops.
@@ -1226,7 +1344,7 @@ function playTrack(t, keepErrorStreak){
   // track; leaving it alive kept the Loading pill up over the
   // playing song (Andrew, Dec 26, 2026). A pending load of a
   // DIFFERENT track is the tap-to-load flow and stays.
-  if (pendingLoad && pendingLoad.id === t.id) cancelPendingLoad();
+  if (pendingLoad && pendingLoad.id === t.id) cancelPendingLoad(true);
   const sameTrack = current && current.id === t.id;
   const wasPaused = audio.paused, hadCurrent = !!current;
   const fromBlob = blobCache.has(blobKey(t));

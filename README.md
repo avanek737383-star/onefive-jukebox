@@ -11,6 +11,23 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Stalled-connection honesty (v1.2.90, Dec 26, 2026): Andrew's
+  YMCA Wi-Fi collapsed mid-load and everything ground to a halt
+  with misleading labels. Four fixes: (1) tapping a song shows
+  the loading pill immediately, before the queue fetch, and
+  re-tapping the same song while its queue builds is ignored
+  instead of spawning duplicate fetches; a failed queue fetch
+  now says so instead of looking dead. (2) A manual tap aborts
+  the next-track prefetch download so it stops competing for
+  bandwidth (the upcoming claim stays, so auto-advance still
+  lands on the same track). (3) A stall while Andrew is in the
+  app says "Connection stalled — retrying" and retries in
+  4s; "Paused, resumes on return" is reserved for actually
+  backgrounded/offline. (4) Search keeps previous results on
+  screen with a Searching note, aborts superseded requests,
+  times out at 10s, and turns Load more into an exact Retry
+  instead of hanging over an empty-looking library.
+
 - Loading pill never outlives playback (v1.2.89, Dec 26, 2026):
   Andrew left the app mid-download and came back to the 47-minute
   Project M track playing with the pill frozen at 52%. Two holes:
