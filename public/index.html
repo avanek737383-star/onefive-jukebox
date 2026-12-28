@@ -1883,6 +1883,48 @@ audio.addEventListener('play', ()=>{ bindMediaSession();
 audio.addEventListener('pause', bindMediaSession);
 document.addEventListener('pointerdown', bindMediaSession,
   {once:true});
+// Shared playback state (v1.2.93, Andrew Dec 27 2026): VanEk Maps'
+// mini-player showed its own random queue while this app was playing
+// something else. This page owns the audio, so it reports now-playing
+// to the server and executes remote commands Maps posts back -- one
+// song, one audio element, every surface in sync.
+const playbackSession = 'jukebox-' + Math.random().toString(36).slice(2, 10);
+let playbackCmdSeq = 0;
+function reportPlayback(){
+  if (!current) return;
+  fetch('api/playback', {method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({source: playbackSession,
+      track:{id:current.id, title:current.title, artist:current.artist,
+             album:current.album, filename:current.filename},
+      playing: !audio.paused && !audio.ended,
+      position: audio.currentTime || 0,
+      duration: knownDuration() || current.duration || 0,
+      queue: queue.slice(0,500), queue_pos: queuePos})}).catch(()=>{});
+}
+setInterval(reportPlayback, 2000);
+['play','pause','playing','ended','seeked'].forEach(ev =>
+  audio.addEventListener(ev, () => setTimeout(reportPlayback, 60)));
+async function pollPlaybackCommands(){
+  try {
+    const r = await fetch('api/playback/commands?since=' + playbackCmdSeq +
+      '&target=' + encodeURIComponent(playbackSession));
+    const d = await r.json();
+    playbackCmdSeq = Math.max(playbackCmdSeq, d.seq || 0);
+    for (const c of (d.commands || [])){
+      if (c.action === 'toggle') togglePlay();
+      else if (c.action === 'play' && audio.paused) togglePlay();
+      else if (c.action === 'pause' && !audio.paused) togglePlay();
+      else if (c.action === 'next'){ cancelPendingLoad(); next(false); }
+      else if (c.action === 'prev'){ cancelPendingLoad();
+        if (audio.currentTime > 3){ audio.currentTime = 0;
+          if (wantPlaying) tryPlay(); }
+        else playAt(queuePos - 1); }
+    }
+    if ((d.commands || []).length) setTimeout(reportPlayback, 400);
+  } catch(e){}
+}
+setInterval(pollPlaybackCommands, 1500);
 // One truthful loader (v1.2.76, Andrew Dec 17, 2026): opening the
 // Jukebox used to show TWO percentages back to back -- the Service
 // Launcher overlay easing to 100% on iframe load, then this page's

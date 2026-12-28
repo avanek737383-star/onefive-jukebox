@@ -2709,6 +2709,32 @@ def warm_transcodes():
         print(f"transcode cache: {done}/{len(todo)} ready", flush=True)
 
 
+# ---- shared playback state (VanEk Maps mini-player sync, v1.2.93) ----
+# The dedicated Jukebox page owns the audio element; Maps mirrors it.
+# Owner reports state here; other surfaces read it and post commands
+# targeted at the owner session, which polls and executes them. No
+# second audio element ever plays the same song twice.
+_PLAYBACK_LOCK = threading.Lock()
+_PLAYBACK = {"state": None, "commands": [], "seq": 0}
+PLAYBACK_FRESH_SEC = 12
+
+def playback_snapshot():
+    with _PLAYBACK_LOCK:
+        st = dict(_PLAYBACK["state"]) if _PLAYBACK["state"] else None
+    if not st:
+        return {"state": None, "fresh": False}
+    age = max(0.0, time.time() - st.get("updated_at", 0))
+    # Project the playhead forward so a mirror between reports is truthful.
+    pos = st.get("position") or 0
+    if st.get("playing"):
+        pos += age
+    dur = st.get("duration") or 0
+    if dur:
+        pos = min(pos, dur)
+    st["position"] = pos
+    st["age_sec"] = round(age, 1)
+    return {"state": st, "fresh": age <= PLAYBACK_FRESH_SEC}
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "ONEFIVEJukebox/1.2.1"
     protocol_version = "HTTP/1.1"
@@ -2759,6 +2785,19 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.route()
 
+    def do_POST(self):
+        self.route()
+
+    def read_json(self):
+        try:
+            length = min(int(self.headers.get("Content-Length", 0)), 262144)
+        except ValueError:
+            length = 0
+        try:
+            return json.loads(self.rfile.read(length) or b"{}")
+        except ValueError:
+            return {}
+
     def do_HEAD(self):
         self.route()
 
@@ -2777,6 +2816,53 @@ class Handler(BaseHTTPRequestHandler):
                 filename, ctype = STATIC_FILES[path]
                 return self.send_file(os.path.join(PUBLIC, filename), ctype,
                                       cache="public, max-age=86400")
+            if path == "/api/playback" and self.command == "GET":
+                return self.send_json(playback_snapshot())
+            if path == "/api/playback" and self.command == "POST":
+                d = self.read_json()
+                track = d.get("track") or {}
+                if not track.get("id"):
+                    return self.send_json({"error": "track.id required"}, 400)
+                queue = [str(x)[:64] for x in (d.get("queue") or [])][:500]
+                state = {
+                    "source": str(d.get("source") or "jukebox")[:64],
+                    "track": {k: track.get(k) for k in
+                              ("id", "title", "artist", "album", "filename")},
+                    "playing": bool(d.get("playing")),
+                    "position": float(d.get("position") or 0),
+                    "duration": float(d.get("duration") or 0),
+                    "queue": queue,
+                    "queue_pos": int(d.get("queue_pos") or 0),
+                    "updated_at": time.time(),
+                }
+                with _PLAYBACK_LOCK:
+                    _PLAYBACK["state"] = state
+                return self.send_json({"ok": True})
+            if path == "/api/playback/command" and self.command == "POST":
+                d = self.read_json()
+                action = str(d.get("action") or "")
+                if action not in ("play", "pause", "toggle", "next", "prev"):
+                    return self.send_json({"error": "bad action"}, 400)
+                with _PLAYBACK_LOCK:
+                    _PLAYBACK["seq"] += 1
+                    cmd = {"seq": _PLAYBACK["seq"], "action": action,
+                           "target": str(d.get("target") or "")[:64],
+                           "at": time.time()}
+                    _PLAYBACK["commands"] = (
+                        _PLAYBACK["commands"] + [cmd])[-20:]
+                return self.send_json({"ok": True, "seq": cmd["seq"]})
+            if path == "/api/playback/commands" and self.command == "GET":
+                try:
+                    since = int(params.get("since", ["0"])[0])
+                except ValueError:
+                    since = 0
+                target = params.get("target", [""])[0]
+                with _PLAYBACK_LOCK:
+                    cmds = [c for c in _PLAYBACK["commands"]
+                            if c["seq"] > since
+                            and (not c["target"] or c["target"] == target)]
+                    seq = _PLAYBACK["seq"]
+                return self.send_json({"commands": cmds, "seq": seq})
             if path == "/api/stats":
                 return self.send_json({
                     "total": len(TRACKS), "folders": len(FOLDERS),

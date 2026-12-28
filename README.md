@@ -11,6 +11,11 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Shared playback state (v1.2.93, Dec 27, 2026): the playing page
+  reports now-playing (track, position, queue) to /api/playback and
+  executes remote commands posted to /api/playback/command, so the
+  VanEk Maps mini-player mirrors this app instead of running its own
+  random queue -- one song, one audio element, no double audio.
 - Stable scrub (v1.2.92, Dec 27, 2026): scrubbing flashed the
   numbers fast back and forth around 9-10 minutes while barely
   moving. The slider had only 1,000 steps (one step ~2.8s on a
