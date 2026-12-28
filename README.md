@@ -11,6 +11,13 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Resume where you left off (v1.2.94, Dec 28, 2026): iOS evicts
+  the Aero page after a few background minutes, closing every app
+  in it. The song + exact timestamp (paused scrubs included) now
+  persist on the NUC (.resume-state.json via /api/playback,
+  served at /api/resume), not just page localStorage. Returning
+  reloads that song at that timestamp, paused and ready -- never
+  surprise autoplay. Newest of server/local copy wins.
 - Shared playback state (v1.2.93, Dec 27, 2026): the playing page
   reports now-playing (track, position, queue) to /api/playback and
   executes remote commands posted to /api/playback/command, so the

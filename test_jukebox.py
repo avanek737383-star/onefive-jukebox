@@ -58,6 +58,54 @@ class JukeboxTest(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, e.headers, e.read()
 
+    def test_resume_state_persists_on_server(self):
+        # v1.2.94 (Andrew Dec 28, 2026): song + exact paused
+        # timestamp survive on the NUC, not just localStorage.
+        import json as _json
+        resume = os.path.join(self.tmp, "resume.json")
+        old = server.RESUME_PATH
+        server.RESUME_PATH = resume
+        try:
+            body = _json.dumps({
+                "source": "test", "force": True,
+                "track": {"id": "abc123", "title": "T", "artist": "A",
+                          "album": "Al", "filename": "t.mp3",
+                          "folder": "F", "duration": 600,
+                          "size": 123, "mtime": 456, "art": True},
+                "playing": False, "want_playing": False,
+                "position": 754.5, "duration": 600,
+                "queue": ["abc123", "def456"], "queue_pos": 0,
+                "shuffle": True, "repeat": 1}).encode()
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{self.port}/api/playback",
+                data=body, headers={"Content-Type": "application/json"},
+                method="POST")
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+            # On disk, exact timestamp (paused scrub included).
+            with open(resume) as fh:
+                disk = _json.load(fh)
+            self.assertEqual(disk["track"]["id"], "abc123")
+            self.assertEqual(disk["position"], 754.5)
+            self.assertFalse(disk["playing"])
+            # And served back for the next page load.
+            status, _, raw = self.get("/api/resume")
+            self.assertEqual(status, 200)
+            st = _json.loads(raw)["state"]
+            self.assertEqual(st["position"], 754.5)
+            self.assertEqual(st["queue"], ["abc123", "def456"])
+            # Stale "playing" must not project position forward:
+            # iOS killed the page mid-song, stored spot is truth.
+            server._PLAYBACK["state"] = dict(
+                disk, playing=True, position=100.0, duration=600,
+                updated_at=server.time.time() - 3600)
+            snap = server.playback_snapshot()
+            self.assertFalse(snap["fresh"])
+            self.assertEqual(snap["state"]["position"], 100.0)
+        finally:
+            server.RESUME_PATH = old
+            server._PLAYBACK["state"] = None
+
     def test_scan_excludes_quarantine(self):
         self.assertEqual(len(server.TRACKS), 2)
         self.assertIn("Workout Music", server.FOLDERS)
@@ -1090,7 +1138,10 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"playRetries % 10 === 0", body)
         self.assertNotIn(b"else pendingPlay = false;", body)
         self.assertIn(b"jukebox-playback", body)
-        self.assertIn(b"function restorePlayback()", body)
+        self.assertIn(b"async function restorePlayback()", body)
+        self.assertIn(b"api/resume", body)
+        self.assertIn(b"Ready where you left off at ", body)
+        self.assertIn(b"reportPlayback(true)", body)
         self.assertIn(b"restorePlayback();", body)
         self.assertIn(b"window.addEventListener('focus'", body)
         self.assertIn(b"'devicechange'", body)

@@ -508,13 +508,29 @@ function savePlaybackState(force){
       savedAt: now }));
   } catch(e){}
 }
-function restorePlayback(){
+async function restorePlayback(){
   if (current) return;
+  // Resume state (v1.2.94, Andrew Dec 28, 2026): iOS evicts the
+  // Aero page after a few background minutes, so the song +
+  // timestamp live on the NUC (api/resume), not just in this
+  // page's localStorage. Whichever copy is newer wins; either
+  // way it loads PAUSED at the exact spot, ready to play.
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem('jukebox-playback') || 'null'); }
   catch(e){}
+  try {
+    const r = await fetch('api/resume');
+    const srv = (await r.json()).state;
+    if (srv && srv.track && srv.track.id &&
+        (!saved || (srv.updated_at || 0) * 1000 >= (saved.savedAt || 0))){
+      saved = {track: srv.track, queue: srv.queue,
+               queuePos: srv.queue_pos, time: srv.position || 0,
+               shuffle: srv.shuffle, repeat: srv.repeat,
+               savedAt: (srv.updated_at || 0) * 1000};
+    }
+  } catch(e){}
+  if (current) return; // a tap beat the fetch; never stomp it
   if (!saved || !saved.track || !saved.track.id) return;
-  if (Date.now() - (saved.savedAt || 0) > 24 * 3600 * 1000) return;
   const t = saved.track;
   current = t; rememberTrack(t);
   queue = Array.isArray(saved.queue) && saved.queue.length
@@ -529,11 +545,13 @@ function restorePlayback(){
   $('repeatBtn').classList.toggle('on', repeat > 0);
   $('repeatBtn').setAttribute('aria-pressed', String(repeat > 0));
   $('repeatBtn').textContent = repeat === 2 ? '🔂' : '🔁';
-  wantPlaying = !!saved.wantPlaying;
-  systemPaused = wantPlaying; pendingPlay = wantPlaying;
+  // Always paused on return (Andrew Dec 28, 2026): loaded at the
+  // exact timestamp, ready -- never surprise autoplay.
+  wantPlaying = false; systemPaused = false; pendingPlay = false;
   audio.volume = 1; audio.muted = false; audio.loop = !!t.loop;
   audio.src = streamUrl(t);
-  const seekTo = saved.time || 0;
+  let seekTo = saved.time || 0;
+  if (t.duration && seekTo > t.duration - 2) seekTo = 0; // song had ended
   if (seekTo > 1){
     const onMeta = ()=>{ audio.removeEventListener('loadedmetadata', onMeta);
       try { audio.currentTime = Math.min(seekTo,
@@ -547,16 +565,14 @@ function restorePlayback(){
   $('nowArt').style.visibility = t.art ? 'visible' : 'hidden';
   $('cur').textContent = fmt(seekTo);
   $('dur').textContent = fmt(t.duration);
+  if (t.duration) $('seek').value =
+    Math.round(SEEK_MAX * seekTo / t.duration);
+  paintSeekSplit();
   $('playBtn').textContent = '▶';
   setMediaMetadata(t); bindMediaSession(); setPlaybackState('paused');
   updateQueueInfo(); prepareUpcoming();
-  if (wantPlaying){
-    // Autoplay will usually be rejected without a gesture; the
-    // rejection keeps pendingPlay, and Buds play / first tap /
-    // focus resumes. Truthful status either way.
-    tryPlay(true);
-    toast('Resuming where you left off — tap play if it stays paused');
-  }
+  if (seekTo > 1)
+    toast('Ready where you left off at ' + fmt(seekTo) + ' — tap play');
 }
 let lastProgressAt = Date.now(), lastTime = 0, stallRetries = 0, recovering = false;
 let scrubbing = false, scrubTarget = null, scrubTrackId = null;
@@ -1747,6 +1763,7 @@ function commitSeek(target){
   if (dur) seekEl.value = Math.round(SEEK_MAX * audio.currentTime / dur);
   paintSeekSplit();
   updatePositionState();
+  savePlaybackState(true); reportPlayback(true);
 }
 seekEl.addEventListener('pointerdown', e=>{
   scrubbing = true;
@@ -1832,6 +1849,7 @@ seekEl.addEventListener('pointermove', e=>{
 seekEl.addEventListener('pointerleave', hideSeekTip);
 seekEl.addEventListener('pointercancel', hideSeekTip);
 audio.addEventListener('seeked', ()=>{
+  savePlaybackState(true);
   if (scrubbing) return;
   $('cur').textContent = fmt(audio.currentTime);
   const dur = knownDuration();
@@ -1890,21 +1908,32 @@ document.addEventListener('pointerdown', bindMediaSession,
 // song, one audio element, every surface in sync.
 const playbackSession = 'jukebox-' + Math.random().toString(36).slice(2, 10);
 let playbackCmdSeq = 0;
-function reportPlayback(){
+function reportPlayback(force){
   if (!current) return;
   fetch('api/playback', {method:'POST',
     headers:{'Content-Type':'application/json'},
+    keepalive: !!force,
     body: JSON.stringify({source: playbackSession,
       track:{id:current.id, title:current.title, artist:current.artist,
-             album:current.album, filename:current.filename},
+             album:current.album, filename:current.filename,
+             folder:current.folder, duration:current.duration,
+             size:current.size, mtime:current.mtime,
+             art:current.art, loop:current.loop},
       playing: !audio.paused && !audio.ended,
+      want_playing: wantPlaying, force: !!force,
       position: audio.currentTime || 0,
       duration: knownDuration() || current.duration || 0,
-      queue: queue.slice(0,500), queue_pos: queuePos})}).catch(()=>{});
+      queue: queue.slice(0,500), queue_pos: queuePos,
+      shuffle, repeat})}).catch(()=>{});
 }
-setInterval(reportPlayback, 2000);
+setInterval(() => reportPlayback(false), 2000);
 ['play','pause','playing','ended','seeked'].forEach(ev =>
-  audio.addEventListener(ev, () => setTimeout(reportPlayback, 60)));
+  audio.addEventListener(ev, () => setTimeout(() => reportPlayback(true), 60)));
+// Page being evicted/hidden: last exact timestamp to the NUC.
+// keepalive lets the POST outlive the page iOS is killing.
+window.addEventListener('pagehide', () => reportPlayback(true));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) reportPlayback(true); });
 async function pollPlaybackCommands(){
   try {
     const r = await fetch('api/playback/commands?since=' + playbackCmdSeq +

@@ -34,6 +34,14 @@ ROOT = os.environ.get(
 HOST = os.environ.get("JUKEBOX_HOST", "127.0.0.1")
 PORT = int(os.environ.get("JUKEBOX_PORT", "8116"))
 CACHE_PATH = os.path.join(APP_DIR, ".index-cache.json")
+# Durable resume state (v1.2.94, Andrew Dec 28, 2026): iOS evicts
+# the Aero/Safari page after a few background minutes, taking the
+# audio element (and any in-page state) with it. The NUC keeps the
+# last song + timestamp on disk instead, so returning reloads that
+# exact spot, paused and ready. Processing/state lives on the NUC;
+# the phone is just a window onto it.
+RESUME_PATH = os.environ.get(
+    "JUKEBOX_RESUME_STATE", os.path.join(APP_DIR, ".resume-state.json"))
 ART_CACHE_DIR = os.path.join(APP_DIR, ".art-cache")
 # Curated cover art Andrew supplies himself (v1.2.37), kept
 # in the repo so it survives cache clears and deploys.
@@ -2717,6 +2725,39 @@ def warm_transcodes():
 _PLAYBACK_LOCK = threading.Lock()
 _PLAYBACK = {"state": None, "commands": [], "seq": 0}
 PLAYBACK_FRESH_SEC = 12
+_RESUME_LAST_PERSIST = {"at": 0.0, "key": None}
+
+def _load_resume_state():
+    try:
+        with open(RESUME_PATH) as fh:
+            st = json.load(fh)
+        if isinstance(st, dict) and (st.get("track") or {}).get("id"):
+            return st
+    except (OSError, ValueError):
+        pass
+    return None
+
+def _persist_resume_state(state, force=False):
+    """Atomically save resume state; throttled for the 2s reports.
+
+    Pause/seek/track-change reports pass force=True so the exact
+    paused timestamp is what survives, even a 1-second scrub.
+    """
+    key = ((state.get("track") or {}).get("id"), state.get("playing"))
+    now = time.time()
+    if (not force and key == _RESUME_LAST_PERSIST["key"]
+            and now - _RESUME_LAST_PERSIST["at"] < 10):
+        return
+    try:
+        tmp = RESUME_PATH + ".tmp"
+        with open(tmp, "w") as fh:
+            json.dump(state, fh)
+        os.replace(tmp, RESUME_PATH)
+        _RESUME_LAST_PERSIST.update(at=now, key=key)
+    except OSError:
+        pass
+
+_PLAYBACK["state"] = _load_resume_state()
 
 def playback_snapshot():
     with _PLAYBACK_LOCK:
@@ -2726,7 +2767,11 @@ def playback_snapshot():
     age = max(0.0, time.time() - st.get("updated_at", 0))
     # Project the playhead forward so a mirror between reports is truthful.
     pos = st.get("position") or 0
-    if st.get("playing"):
+    if st.get("playing") and age <= PLAYBACK_FRESH_SEC:
+        # Only project while the owner is actually reporting. A
+        # stale "playing" state means iOS killed the page mid-song;
+        # the stored timestamp is where Andrew left off, not
+        # position-plus-hours (v1.2.94).
         pos += age
     dur = st.get("duration") or 0
     if dur:
@@ -2818,25 +2863,42 @@ class Handler(BaseHTTPRequestHandler):
                                       cache="public, max-age=86400")
             if path == "/api/playback" and self.command == "GET":
                 return self.send_json(playback_snapshot())
+            if path == "/api/resume" and self.command == "GET":
+                with _PLAYBACK_LOCK:
+                    st = (dict(_PLAYBACK["state"])
+                          if _PLAYBACK["state"] else None)
+                return self.send_json({"state": st})
             if path == "/api/playback" and self.command == "POST":
                 d = self.read_json()
                 track = d.get("track") or {}
                 if not track.get("id"):
                     return self.send_json({"error": "track.id required"}, 400)
                 queue = [str(x)[:64] for x in (d.get("queue") or [])][:500]
+                def _num(v, default=0.0):
+                    try:
+                        return float(v)
+                    except (TypeError, ValueError):
+                        return default
                 state = {
                     "source": str(d.get("source") or "jukebox")[:64],
                     "track": {k: track.get(k) for k in
-                              ("id", "title", "artist", "album", "filename")},
+                              ("id", "title", "artist", "album",
+                               "filename", "folder", "duration",
+                               "size", "mtime", "art", "loop")},
                     "playing": bool(d.get("playing")),
-                    "position": float(d.get("position") or 0),
-                    "duration": float(d.get("duration") or 0),
+                    "want_playing": bool(d.get("want_playing")),
+                    "position": max(0.0, _num(d.get("position"))),
+                    "duration": max(0.0, _num(d.get("duration"))),
                     "queue": queue,
                     "queue_pos": int(d.get("queue_pos") or 0),
+                    "shuffle": bool(d.get("shuffle")),
+                    "repeat": int(d.get("repeat") or 0),
                     "updated_at": time.time(),
                 }
                 with _PLAYBACK_LOCK:
                     _PLAYBACK["state"] = state
+                    _persist_resume_state(state,
+                                          force=bool(d.get("force")))
                 return self.send_json({"ok": True})
             if path == "/api/playback/command" and self.command == "POST":
                 d = self.read_json()

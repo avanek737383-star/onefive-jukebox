@@ -5,3 +5,5 @@ __pycache__/
 *.bak*
 .art-cache/
 .transcode-cache/
+.resume-state.json
+.resume-state.json.tmp
