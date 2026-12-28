@@ -157,16 +157,47 @@
      horizontally-scrolling folder chips, which hid most shelves
      off-screen. All Songs / Favorites first, folders A-Z. Shuffle
      still lives in the player controls. */
-  #folderSelect { flex:0 1 44%; min-width:138px; max-width:220px;
-    font:inherit; font-size:16px; font-weight:700; color:#fff;
-    padding:12px 36px 12px 14px; border:0; border-radius:14px;
-    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
-    -webkit-appearance:none; appearance:none; cursor:pointer;
-    background-color:#7c4dff;
-    background-image:
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"),
-      linear-gradient(135deg,#7c4dff,#ff5da2);
-    background-repeat:no-repeat; background-position:right 14px center, 0 0; }
+  /* Folder menu (v1.2.96, Andrew Dec 28, 2026): a native
+     <select> never fires change when the SAME folder is picked
+     again, so "click the folder I'm already in" was invisible.
+     A small custom menu (13 shelves) makes that click real:
+     same folder clears the search and expands a search-scoped
+     queue to the whole folder; switching folders only changes
+     the list, never the playing queue. The select stays hidden
+     as the value holder existing code syncs against. */
+  .folderWrap { position:relative; flex:0 1 44%; min-width:138px;
+    max-width:220px; display:flex; }
+  #folderSelect { display:none; }
+  #folderBtn { flex:1; min-width:0; font:inherit; font-size:16px;
+    font-weight:700; color:#fff; padding:12px 14px; border:0;
+    border-radius:14px; cursor:pointer; display:flex;
+    align-items:center; gap:8px; text-align:left;
+    background:linear-gradient(135deg,#7c4dff,#ff5da2); }
+  #folderBtnLabel { flex:1; min-width:0; white-space:nowrap;
+    overflow:hidden; text-overflow:ellipsis; }
+  #folderBtn .chev { flex:0 0 auto; font-size:12px; }
+  #folderMenu { position:absolute; top:calc(100% + 8px); right:0;
+    width:min(330px, 86vw); max-height:min(62vh, 540px);
+    overflow:auto; -webkit-overflow-scrolling:touch;
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:16px; padding:6px; z-index:40;
+    box-shadow:0 18px 44px rgba(0,0,0,.38); }
+  #folderMenu[hidden] { display:none; }
+  .folderItem { display:flex; align-items:center; gap:8px;
+    width:100%; padding:12px; border:0; border-radius:10px;
+    background:none; color:var(--text); font:inherit;
+    font-size:15px; text-align:left; cursor:pointer; }
+  .folderItem .fname { flex:1; min-width:0; white-space:nowrap;
+    overflow:hidden; text-overflow:ellipsis; }
+  .folderItem .fcount { color:var(--faint); font-size:12px; }
+  .folderItem.current { color:#fff; font-weight:700;
+    background:linear-gradient(135deg,#7c4dff,#ff5da2); }
+  .folderItem.current .fcount { color:rgba(255,255,255,.85); }
+  @media (hover:hover) {
+    .folderItem:hover { background:var(--playing); }
+    .folderItem.current:hover {
+      background:linear-gradient(135deg,#7c4dff,#ff5da2); }
+  }
   #list { padding: 2px 8px; }
   .row { display:flex; align-items:center; gap:12px; width:100%; text-align:left;
     padding:10px 10px; border:0; border-bottom:1px solid var(--row-border); background:none; color:inherit; }
@@ -395,10 +426,17 @@
 
 <div class="bar">
   <input type="search" id="search" placeholder="Search" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false">
-  <select id="folderSelect" aria-label="Folder">
-    <option value="all:">All Songs</option>
-    <option value="fav:">♥ Favorites</option>
-  </select>
+  <div class="folderWrap" id="folderWrap">
+    <button id="folderBtn" type="button" aria-haspopup="listbox"
+      aria-expanded="false" aria-label="Folder">
+      <span id="folderBtnLabel">All Songs</span>
+      <span class="chev" aria-hidden="true">▾</span></button>
+    <div id="folderMenu" role="listbox" aria-label="Folders" hidden></div>
+    <select id="folderSelect" aria-hidden="true" tabindex="-1">
+      <option value="all:">All Songs</option>
+      <option value="fav:">♥ Favorites</option>
+    </select>
+  </div>
 </div>
 </div>
 <div class="fuzzyNote" id="fuzzyNote" hidden>No exact match — showing close matches.</div>
@@ -704,34 +742,126 @@ async function loadStats(){
   } catch(e){ $('statsNum').textContent = '—';
     $('statsLabel').textContent = 'library unreachable'; }
 }
-function syncFolderSelect(){
-  $('folderSelect').value = favOnly ? 'fav:' : 'folder:' + folder;
-  if ($('folderSelect').selectedIndex < 0) $('folderSelect').value = 'all:';
+let folderOptions = [
+  {label:'All Songs', count:'', value:'all:'},
+  {label:'♥ Favorites', count:'', value:'fav:'}];
+function currentFolderValue(){
+  return favOnly ? 'fav:' : (folder ? 'folder:' + folder : 'all:');
 }
+function syncFolderSelect(){
+  $('folderSelect').value = currentFolderValue();
+  if ($('folderSelect').selectedIndex < 0) $('folderSelect').value = 'all:';
+  const cur = folderOptions.find(o=>o.value === $('folderSelect').value);
+  $('folderBtnLabel').textContent = cur ? cur.label : 'All Songs';
+}
+function renderFolderMenu(){
+  const menu = $('folderMenu'); menu.innerHTML = '';
+  const curVal = currentFolderValue();
+  folderOptions.forEach(o=>{
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'folderItem' +
+      (o.value === curVal ? ' current' : '');
+    b.setAttribute('role', 'option');
+    b.setAttribute('aria-selected', String(o.value === curVal));
+    const name = document.createElement('span');
+    name.className = 'fname';
+    name.textContent = (o.value === curVal ? '✓ ' : '') + o.label;
+    b.appendChild(name);
+    if (o.count){ const c = document.createElement('span');
+      c.className = 'fcount'; c.textContent = o.count;
+      b.appendChild(c); }
+    b.onclick = ()=>{ closeFolderMenu(); chooseFolder(o.value); };
+    menu.appendChild(b);
+  });
+}
+function closeFolderMenu(){
+  $('folderMenu').hidden = true;
+  $('folderBtn').setAttribute('aria-expanded', 'false');
+}
+$('folderBtn').onclick = ()=>{
+  const menu = $('folderMenu');
+  if (menu.hidden){ renderFolderMenu(); menu.hidden = false;
+    $('folderBtn').setAttribute('aria-expanded', 'true');
+    const cur = menu.querySelector('.folderItem.current');
+    if (cur) cur.scrollIntoView({block:'nearest'});
+  } else closeFolderMenu();
+};
+document.addEventListener('pointerdown', e=>{
+  if (!$('folderMenu').hidden && !$('folderWrap').contains(e.target))
+    closeFolderMenu();
+});
+document.addEventListener('keydown', e=>{
+  if (e.key === 'Escape') closeFolderMenu();
+});
 async function loadFolders(){
   const {folders} = await api('api/folders');
   const sel = $('folderSelect'); sel.innerHTML = '';
-  const add = (label, val) => { const o=document.createElement('option');
-    o.value=val; o.textContent=label; sel.appendChild(o); };
-  add('All Songs', 'all:');
-  add('♥ Favorites', 'fav:');
+  folderOptions = [
+    {label:'All Songs', count:'', value:'all:'},
+    {label:'♥ Favorites', count:'', value:'fav:'}];
   folders.sort((a,b)=>a.name.localeCompare(b.name, undefined,
     {numeric:true, sensitivity:'base'}))
-    .forEach(f=>add(f.name + ' (' + f.count.toLocaleString() + ')',
-                    'folder:' + f.name));
+    .forEach(f=>folderOptions.push({label:f.name,
+      count:f.count.toLocaleString(), value:'folder:' + f.name}));
+  folderOptions.forEach(o=>{ const opt=document.createElement('option');
+    opt.value=o.value;
+    opt.textContent=o.label + (o.count ? ' (' + o.count + ')' : '');
+    sel.appendChild(opt); });
   syncFolderSelect();
 }
-$('folderSelect').onchange=e=>{
-  const v=e.target.value;
-  // Changing shelf clears any search (Andrew, Dec 15, 2026): the
-  // dropdown means "show me this folder", not "filter it by the
-  // leftover query". Cancel a pending debounced search too, or it
-  // would fire after and stomp the folder/Favorites choice.
+// Expand a search-scoped queue to the whole current shelf
+// (v1.2.96, Andrew Dec 28, 2026): playing from a 2-song search
+// loop and clicking the folder you're already in should exit
+// that loop -- the current song keeps playing, autoplay then
+// continues through the bigger unfiltered scope. Only a
+// search-scoped queue expands; any other queue is left alone.
+async function expandQueueScope(){
+  if (!current || !queueCtx || !queueCtx.q) return false;
+  const trackId = current.id, fromCtx = queueCtx;
+  try {
+    const data = await buildQueueData({q:'', folder, favOnly});
+    // A newer tap/queue while fetching wins; never stomp it.
+    if (!current || current.id !== trackId || queueCtx !== fromCtx)
+      return false;
+    if (!data.ids.length) return false;
+    queueCtx = data.ctx; queue = data.ids;
+    queuePos = queue.indexOf(trackId);
+    if (queuePos < 0){ queue.unshift(trackId); queuePos = 0; }
+    updateQueueInfo(); prepareUpcoming();
+    savePlaybackState(true); reportPlayback(true);
+    toast('Queue expanded to ' + queueLabel() + ' · ' +
+      queue.length.toLocaleString() + ' songs');
+    return true;
+  } catch(e){
+    toast('Could not expand queue — search loop kept');
+    return false;
+  }
+}
+function chooseFolder(v){
+  // Picking a shelf clears any search (Andrew, Dec 15, 2026):
+  // it means "show me this folder", not "filter it by the
+  // leftover query". Cancel a pending debounced search too, or
+  // it would fire after and stomp the folder/Favorites choice.
+  const same = v === currentFolderValue();
+  const hadQuery = !!query || !!$('search').value;
   clearTimeout(searchTimer); query=''; $('search').value='';
+  if (same){
+    // Same folder again (v1.2.96): unfiltered bigger list, and
+    // a search-loop queue expands to this whole shelf so
+    // autoplay leaves the loop when the song ends.
+    syncFolderSelect(); resetList();
+    if (current && queueCtx && queueCtx.q) expandQueueScope();
+    else if (hadQuery) toast('Search cleared');
+    return;
+  }
   favOnly = v === 'fav:';
   folder = v.startsWith('folder:') ? v.slice(7) : '';
-  resetList();
-};
+  syncFolderSelect(); resetList();
+  // Switching folders changes ONLY the list (v1.2.96): the
+  // playing queue is deliberately untouched, so autoplay does
+  // not jump into the new folder when the current song ends.
+  // Tapping a song here is what re-scopes the queue.
+}
 function artUrl(t, png){
   // art_v busts the day-long art cache when a track's cover is
   // drawn by the jukebox itself (Andrew's AI songs, each with a
@@ -889,6 +1019,7 @@ $('search').addEventListener('input', e=>{ clearTimeout(searchTimer);
 function goHome(){
   clearTimeout(searchTimer); query=''; $('search').value='';
   favOnly=false; folder=''; $('folderSelect').value='all:';
+  syncFolderSelect();
   resetList();
   window.scrollTo({top:0, behavior:'smooth'});
 }

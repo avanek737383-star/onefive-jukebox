@@ -11,6 +11,17 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Folder re-click expands the queue (v1.2.96, Dec 28, 2026):
+  the folder picker is a custom menu now (a native select
+  never reports picking the same folder again). Clicking the
+  folder you're already in clears the search and, if playback
+  is looping a small search-result queue, expands that queue
+  to the whole unfiltered folder/All Songs/Favorites -- the
+  current song keeps playing and autoplay continues in the
+  bigger scope. Switching to a different folder shows its
+  unfiltered list but deliberately leaves the playing queue
+  alone, so autoplay never jumps folders when a song ends;
+  tapping a song is what re-scopes the queue.
 - Seek before play on resume (v1.2.95, Dec 28, 2026): tapping
   play before the restored song's metadata arrived started it
   at 0:00, then cut to the resume spot. Restore now loads via

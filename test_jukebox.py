@@ -1286,6 +1286,23 @@ class JukeboxTest(unittest.TestCase):
         # Folder dropdown (v1.2.7): replaces the top Shuffle button
         # and scrolling chips; All/Favorites first, folders A-Z.
         self.assertIn(b'id="folderSelect"', body)
+        # Folder menu + same-folder re-click (v1.2.96, Andrew
+        # Dec 28, 2026): a native select never fires change for
+        # the same folder, so the picker is a custom menu.
+        # Same folder clears the search and expands a
+        # search-scoped queue to the whole shelf; switching
+        # folders leaves the playing queue untouched.
+        self.assertIn(b'id="folderBtn"', body)
+        self.assertIn(b'id="folderMenu"', body)
+        self.assertIn(b"function chooseFolder(v)", body)
+        self.assertIn(b"const same = v === currentFolderValue();", body)
+        self.assertIn(b"function expandQueueScope()", body)
+        self.assertIn(b"if (!current || !queueCtx || !queueCtx.q)",
+                      body)
+        self.assertIn(b"buildQueueData({q:'', folder, favOnly})", body)
+        self.assertIn(b"Queue expanded to ", body)
+        self.assertIn(b"prepareUpcoming();", body)
+        self.assertNotIn(b"$('folderSelect').onchange", body)
         self.assertIn(b"loadFolders", body)
         self.assertIn(b"localeCompare", body)
         self.assertNotIn(b'id="chips"', body)
