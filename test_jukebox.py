@@ -1035,10 +1035,30 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"function paintSeekSplit(ratio)", body)
         self.assertIn(b"--seek-split", body)
         self.assertIn(b"rgba(255,93,162,.30)", body)
-        self.assertIn(b"paintSeekSplit(seekHoverRatio(e.clientX))", body)
+        self.assertNotIn(b"paintSeekSplit(seekHoverRatio(e.clientX))", body)
         self.assertIn(b"e.pointerType === 'touch'", body)
         self.assertIn(b"seekEl.addEventListener('pointermove'", body)
         self.assertIn(b"seekEl.addEventListener('pointerleave', hideSeekTip)", body)
+        # Stable scrub (v1.2.92, Andrew Dec 27, 2026): numbers
+        # flashed around 9-10 min while barely moving. 10000 slider
+        # steps (not 1000), one stable target with a pixel deadband
+        # drives label/split/tooltip, pointermove never repaints
+        # from the raw pointer while scrubbing, duration freezes at
+        # scrub start, release commits the displayed second, and
+        # arrow keys seek +-5s (Shift 30s) since a native step is
+        # now 0.01%.
+        self.assertIn(b'max="10000"', body)
+        self.assertNotIn(b'max="1000"', body)
+        self.assertIn(b"const SEEK_MAX = 10000", body)
+        self.assertIn(b"function scrubDeadband(dur, pointerType)", body)
+        self.assertIn(b"function stableTarget(raw, dur, prev, deadband)", body)
+        self.assertIn(b"paintSeekSplit(scrubTarget / dur)", body)
+        self.assertIn(b"const dur = scrubDur || knownDuration()", body)
+        self.assertIn(b"if (scrubbing || e.pointerType === 'touch') return;",
+                      body)
+        self.assertIn(b"function commitSeek(target)", body)
+        self.assertIn(b"seekEl.addEventListener('keydown'", body)
+        self.assertIn(b"e.shiftKey ? 30 : 5", body)
         # Next-song loading percent (v1.2.26): tapping a song loads
         # it in the background with a visible percent while the
         # current song keeps playing; at 100% the pill disappears
@@ -2037,6 +2057,50 @@ class JukeboxTest(unittest.TestCase):
         self.assertTrue(pub["loop"])
         self.assertNotIn("AudioContext", html)
         self.assertNotIn("createMediaElementSource", html)
+
+
+class StableScrubTest(unittest.TestCase):
+    def test_stable_target_deadband(self):
+        # Extract stableTarget from the shipped page and run it in
+        # node: jitter oscillating across the 9:59/10:01 boundary
+        # inside the deadband must never flip the displayed second,
+        # a real move past the deadband must follow, and targets
+        # clamp to the track ends.
+        import re, shutil, subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not available")
+        html = pathlib.Path(
+            os.path.dirname(os.path.abspath(__file__)),
+            "public", "index.html").read_text(encoding="utf-8")
+        m = re.search(r"function stableTarget\(.*?\n\}", html, re.S)
+        self.assertIsNotNone(m)
+        script = m.group(0) + """
+        const dur = 2820; // 47-min track
+        const dead = Math.max(0.75, 1.5 * dur / 250); // touch, phone bar
+        let prev = stableTarget(599.4, dur, null, dead);
+        const seen = [prev];
+        for (const raw of [602.1, 598.8, 601.5, 599.0, 602.4, 598.5]) {
+          prev = stableTarget(raw, dur, prev, dead); seen.push(prev);
+        }
+        if (new Set(seen).size !== 1) throw new Error('flipped: ' + seen);
+        prev = stableTarget(640, dur, prev, dead);
+        if (prev !== 640) throw new Error('did not follow drag: ' + prev);
+        prev = stableTarget(638, dur, prev, dead);
+        if (prev !== 640) throw new Error('jitter after drag: ' + prev);
+        if (stableTarget(-5, dur, null, dead) !== 0) throw new Error('low clamp');
+        if (stableTarget(99999, dur, null, dead) !== dur)
+          throw new Error('high clamp');
+        // Short track, mouse: 0.75s floor still absorbs boundary jitter.
+        let p2 = stableTarget(59.6, 240, null, 0.75);
+        p2 = stableTarget(60.4, 240, p2, 0.75);
+        if (p2 !== 60) throw new Error('short-track flip: ' + p2);
+        console.log('stableTarget ok, deadband=' + dead.toFixed(1) + 's');
+        """
+        out = subprocess.run([node, "-e", script], capture_output=True,
+                             text=True, timeout=30)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("stableTarget ok", out.stdout)
 
 
 if __name__ == "__main__":

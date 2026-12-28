@@ -419,7 +419,7 @@
   <div id="seekRow"><span id="cur">0:00</span>
     <div id="seekWrap"><div id="seekTip" aria-hidden="true"></div>
       <div id="seekGhost" aria-hidden="true"></div>
-      <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Seek"></div>
+      <input type="range" id="seek" min="0" max="10000" value="0" aria-label="Seek"></div>
     <span id="dur">0:00</span></div>
   <div id="controls">
     <button class="ctl" id="shuffleBtn" title="Shuffle" aria-pressed="false">🔀</button>
@@ -560,6 +560,8 @@ function restorePlayback(){
 }
 let lastProgressAt = Date.now(), lastTime = 0, stallRetries = 0, recovering = false;
 let scrubbing = false, scrubTarget = null, scrubTrackId = null;
+let scrubDur = 0, scrubPointerType = 'touch', hoverTarget = null;
+const SEEK_MAX = 10000; // slider resolution (v1.2.92, see scrub note)
 // Tap-to-load (v1.2.26): a tapped song downloads in the background
 // with a visible percent while the current song keeps playing;
 // at 100% the pill disappears and playback switches. pendingLoad
@@ -1365,7 +1367,7 @@ function playTrack(t, keepErrorStreak){
   wantPlaying=true; pendingPlay=false; playRetries=0; systemPaused=false;
   recovering=false; stallRetries=0;
   lastTime=0; lastProgressAt=Date.now();
-  scrubbing=false; scrubTarget=null; scrubTrackId=null;
+  scrubbing=false; scrubTarget=null; scrubTrackId=null; scrubDur=0; hoverTarget=null;
   // Starting the prefetched track early: let its blob fetch finish
   // into the cache (stall recovery can use it) instead of aborting.
   if (upcomingTrack && upcomingTrack.id === t.id) upcomingAbort = null;
@@ -1658,7 +1660,7 @@ audio.addEventListener('timeupdate',()=>{
   $('cur').textContent=fmt(audio.currentTime);
   const dur = knownDuration();
   $('dur').textContent=fmt(dur || null);
-  if (dur) $('seek').value=Math.round(1000*audio.currentTime/dur);
+  if (dur) $('seek').value=Math.round(SEEK_MAX*audio.currentTime/dur);
   paintSeekSplit();
 });
 // Scrubbing (v1.2.25): dragging the seek bar previews the target
@@ -1672,55 +1674,113 @@ const seekEl = $('seek');
 // Track split paint (v1.2.88): ratio null = current thumb/playhead.
 function paintSeekSplit(ratio){
   const el = $('seek');
-  const r = ratio == null ? Number(el.value) / 1000
+  const r = ratio == null ? Number(el.value) / SEEK_MAX
     : Math.min(1, Math.max(0, ratio));
   el.style.setProperty('--seek-split',
     'calc(8px + ' + r + ' * (100% - 16px))');
 }
+// Stable scrub (v1.2.92, Andrew Dec 27, 2026): the numbers flashed
+// fast back and forth around 9-10 minutes while barely moving.
+// Three causes stacked: (1) the slider had only 1000 steps, so one
+// step was ~2.8s on a 47-minute track and adjacent-step jitter
+// flipped whole seconds/minutes; (2) pointermove repainted the
+// track split (and, for mouse, the tooltip) from the raw pointer
+// while 'input' painted the label from the quantized slider value,
+// so two displays fought at different thresholds; (3) no deadband,
+// so sub-pixel finger noise crossed the second boundary over and
+// over. Now: SEEK_MAX=10000 steps, ONE stable target drives the
+// label, split, and tooltip, and the displayed second only changes
+// once the raw position moves a deadband past it (1.5px of track
+// for touch, 0.75px for mouse/pen, at least 0.75s) -- jitter inside
+// the deadband cannot flip the number, a real drag accumulates past
+// it and follows. The duration is frozen at scrub start so metadata
+// arriving mid-drag cannot shift the target, timeupdate/seeked stay
+// locked out while scrubbing, and release commits exactly the
+// displayed second: what Andrew sees is where playback lands.
+function scrubDeadband(dur, pointerType){
+  const w = Math.max(1, seekEl.getBoundingClientRect().width - 16);
+  const px = (pointerType === 'mouse' || pointerType === 'pen') ? 0.75 : 1.5;
+  return Math.max(0.75, px * dur / w);
+}
+function stableTarget(raw, dur, prev, deadband){
+  const clamped = Math.min(dur, Math.max(0, raw));
+  if (prev == null || Math.abs(clamped - prev) >= deadband)
+    return Math.round(clamped);
+  return prev;
+}
 function previewSeek(){
   if (!current) return null;
-  const dur = knownDuration();
+  const dur = scrubDur || knownDuration();
   if (!dur) return null;
   if (!scrubbing || !scrubTrackId) scrubTrackId = current.id;
-  scrubbing = true;
-  scrubTarget = dur * Number(seekEl.value) / 1000;
-  paintSeekSplit();
+  scrubbing = true; scrubDur = dur;
+  const raw = dur * Number(seekEl.value) / SEEK_MAX;
+  scrubTarget = stableTarget(raw, dur, scrubTarget,
+    scrubDeadband(dur, scrubPointerType));
+  paintSeekSplit(scrubTarget / dur);
   $('cur').textContent = fmt(scrubTarget);
   $('dur').textContent = fmt(dur);
   return scrubTarget;
 }
 function restoreSeekUi(){
-  scrubbing = false; scrubTarget = null; scrubTrackId = null;
+  scrubbing = false; scrubTarget = null; scrubTrackId = null; scrubDur = 0;
   $('cur').textContent = fmt(audio.currentTime);
   const dur = knownDuration();
   $('dur').textContent = fmt(dur || null);
-  if (dur) seekEl.value = Math.round(1000 * audio.currentTime / dur);
+  if (dur) seekEl.value = Math.round(SEEK_MAX * audio.currentTime / dur);
   paintSeekSplit();
+}
+function commitSeek(target){
+  // Only seek when the element has a real (finite) duration: on a
+  // live pipe currentTime= would restart the stream from 0.
+  if (!(isFinite(audio.duration) && audio.duration)){
+    restoreSeekUi(); return;
+  }
+  target = Math.max(0, target);
+  audio.currentTime = Math.min(target, audio.duration);
+  lastTime = audio.currentTime; lastProgressAt = Date.now();
+  // Seeking a stalled/paused-but-wanted stream (seek to 0 after
+  // the 17s stall, Dec 19, 2026) must actually resume playback.
+  if (wantPlaying && audio.paused) tryPlay(true);
+  $('cur').textContent = fmt(audio.currentTime);
+  const dur = knownDuration();
+  if (dur) seekEl.value = Math.round(SEEK_MAX * audio.currentTime / dur);
+  paintSeekSplit();
+  updatePositionState();
 }
 seekEl.addEventListener('pointerdown', e=>{
   scrubbing = true;
   scrubTrackId = current && current.id;
-  paintSeekSplit(seekHoverRatio(e.clientX));
+  scrubTarget = null; scrubDur = 0;
+  scrubPointerType = e.pointerType || 'touch';
+  hideSeekTip();
 });
 seekEl.addEventListener('input', previewSeek);
 seekEl.addEventListener('change', ()=>{
   const trackId = scrubTrackId;
   const target = previewSeek();
   const sameTrack = !!(current && trackId && current.id === trackId);
-  scrubbing = false; scrubTarget = null; scrubTrackId = null;
+  scrubbing = false; scrubTarget = null; scrubTrackId = null; scrubDur = 0;
   if (target == null || !sameTrack){ restoreSeekUi(); return; }
-  // Only seek when the element has a real (finite) duration: on a
-  // live pipe currentTime= would restart the stream from 0.
-  if (isFinite(audio.duration) && audio.duration){
-    audio.currentTime = Math.min(target, audio.duration);
-    lastTime = audio.currentTime; lastProgressAt = Date.now();
-    // Seeking a stalled/paused-but-wanted stream (seek to 0 after
-    // the 17s stall, Dec 19, 2026) must actually resume playback.
-    if (wantPlaying && audio.paused) tryPlay(true);
-    $('cur').textContent = fmt(audio.currentTime);
-    paintSeekSplit();
-    updatePositionState();
-  } else restoreSeekUi();
+  commitSeek(target);
+});
+// Keyboard scrub (v1.2.92): with 10000 slider steps a native arrow
+// press would move 0.01% -- useless. Arrows seek +-5s (Shift: 30s),
+// Home/End jump to the ends, through the same commit path.
+seekEl.addEventListener('keydown', e=>{
+  const dur = knownDuration();
+  if (!current || !dur || scrubbing) return;
+  const step = e.shiftKey ? 30 : 5;
+  let target = null;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowUp')
+    target = audio.currentTime + step;
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown')
+    target = audio.currentTime - step;
+  else if (e.key === 'Home') target = 0;
+  else if (e.key === 'End') target = dur;
+  else return;
+  e.preventDefault();
+  commitSeek(target);
 });
 seekEl.addEventListener('pointercancel', ()=>{
   if (scrubbing) restoreSeekUi();
@@ -1745,7 +1805,10 @@ function showSeekTip(clientX){
   if (!current) return;
   const dur = knownDuration();
   if (!dur) return;
-  const ratio = seekHoverRatio(clientX), target = dur * ratio;
+  const ratio = seekHoverRatio(clientX);
+  hoverTarget = stableTarget(dur * ratio, dur, hoverTarget,
+    scrubDeadband(dur, 'mouse'));
+  const target = hoverTarget;
   paintSeekSplit(ratio);
   seekTip.textContent = fmt(target);
   const wrapW = seekEl.parentElement.clientWidth;
@@ -1756,13 +1819,14 @@ function showSeekTip(clientX){
 }
 function hideSeekTip(){
   seekTip.classList.remove('on'); seekGhost.classList.remove('on');
+  hoverTarget = null;
   if (!scrubbing) paintSeekSplit();
 }
+// While scrubbing, 'input' + the stable target own every display;
+// pointermove must not repaint from the raw pointer (v1.2.92).
+// Touch never gets the tooltip; mouse/pen hover only when idle.
 seekEl.addEventListener('pointermove', e=>{
-  if (e.pointerType === 'touch'){
-    if (scrubbing) paintSeekSplit(seekHoverRatio(e.clientX));
-    return;
-  }
+  if (scrubbing || e.pointerType === 'touch') return;
   showSeekTip(e.clientX);
 });
 seekEl.addEventListener('pointerleave', hideSeekTip);
@@ -1771,7 +1835,7 @@ audio.addEventListener('seeked', ()=>{
   if (scrubbing) return;
   $('cur').textContent = fmt(audio.currentTime);
   const dur = knownDuration();
-  if (dur) seekEl.value = Math.round(1000 * audio.currentTime / dur);
+  if (dur) seekEl.value = Math.round(SEEK_MAX * audio.currentTime / dur);
   paintSeekSplit();
   updatePositionState();
 });

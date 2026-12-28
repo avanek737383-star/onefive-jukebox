@@ -11,6 +11,18 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Stable scrub (v1.2.92, Dec 27, 2026): scrubbing flashed the
+  numbers fast back and forth around 9-10 minutes while barely
+  moving. The slider had only 1,000 steps (one step ~2.8s on a
+  47-minute track, so jitter flipped whole seconds), pointermove
+  repainted the split/tooltip from the raw pointer while the label
+  came from the quantized slider value, and there was no deadband.
+  Now 10,000 steps, one stable target drives label/split/tooltip,
+  the displayed second only changes after the position moves a
+  deadband past it (1.5px of track touch / 0.75px mouse, min
+  0.75s), the duration freezes at scrub start, and release commits
+  exactly the displayed second. Arrow keys seek ±5s (Shift ±30s).
+
 - Sticky header (v1.2.91, Dec 27, 2026): Andrew's screenshot
   showed songs awkwardly peeking out behind the scrolling
   🎧 Jukebox title while only the search row stayed pinned.
