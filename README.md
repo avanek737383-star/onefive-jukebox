@@ -11,6 +11,12 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Seek before play on resume (v1.2.95, Dec 28, 2026): tapping
+  play before the restored song's metadata arrived started it
+  at 0:00, then cut to the resume spot. Restore now loads via
+  a #t= media fragment and tryPlay is gated until the clock is
+  verified at the resume timestamp -- no beginning audio.
+  Search also autocapitalizes sentences now.
 - Resume where you left off (v1.2.94, Dec 28, 2026): iOS evicts
   the Aero page after a few background minutes, closing every app
   in it. The song + exact timestamp (paused scrubs included) now

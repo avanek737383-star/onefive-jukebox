@@ -394,7 +394,7 @@
 </header>
 
 <div class="bar">
-  <input type="search" id="search" placeholder="Search" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+  <input type="search" id="search" placeholder="Search" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false">
   <select id="folderSelect" aria-label="Folder">
     <option value="all:">All Songs</option>
     <option value="fav:">♥ Favorites</option>
@@ -492,6 +492,32 @@ let pendingPlay = false, playRetries = 0, blobRetriedFor = null;
 // while intent stands, and playback state persists across a
 // tab discard so Buds play / one tap resumes mid-song.
 let explicitPauseAt = 0, systemPaused = false, lastSaveAt = 0;
+// Resume seek gate (v1.2.95, Andrew Dec 28, 2026): restore used
+// to set src, then seek on loadedmetadata -- but tapping play
+// before that metadata arrived started the song at 0:00, and
+// only THEN did the seek cut to the resume spot ("ready where
+// you left off", beginning audio, frozen timestamp, jump).
+// pendingResumeSeek holds {id, time} until the element's clock
+// is verified at the resume spot; tryPlay refuses to start
+// audible playback before that, and state saves report the
+// resume time, never the pre-seek 0:00.
+let pendingResumeSeek = null;
+function resumeSeekPending(){
+  return !!(pendingResumeSeek && current &&
+            pendingResumeSeek.id === current.id);
+}
+function finishResumeSeek(){
+  if (!resumeSeekPending()) return;
+  if (Math.abs((audio.currentTime || 0) - pendingResumeSeek.time) > 2)
+    return; // seek hasn't landed yet
+  pendingResumeSeek = null;
+  $('cur').textContent = fmt(audio.currentTime);
+  const dur = knownDuration();
+  if (dur) $('seek').value =
+    Math.round(SEEK_MAX * audio.currentTime / dur);
+  paintSeekSplit(); updatePositionState();
+  if (wantPlaying) tryPlay(true);
+}
 function markExplicitPause(){
   explicitPauseAt = Date.now(); systemPaused = false;
   wantPlaying = false; pendingPlay = false; savePlaybackState(true);
@@ -504,7 +530,9 @@ function savePlaybackState(force){
     if (!current){ localStorage.removeItem('jukebox-playback'); return; }
     localStorage.setItem('jukebox-playback', JSON.stringify({
       track: current, queue: queue.slice(0, 500), queuePos,
-      time: audio.currentTime || 0, wantPlaying, shuffle, repeat,
+      time: resumeSeekPending() ? pendingResumeSeek.time
+            : (audio.currentTime || 0),
+      wantPlaying, shuffle, repeat,
       savedAt: now }));
   } catch(e){}
 }
@@ -549,15 +577,15 @@ async function restorePlayback(){
   // exact timestamp, ready -- never surprise autoplay.
   wantPlaying = false; systemPaused = false; pendingPlay = false;
   audio.volume = 1; audio.muted = false; audio.loop = !!t.loop;
-  audio.src = streamUrl(t);
   let seekTo = saved.time || 0;
   if (t.duration && seekTo > t.duration - 2) seekTo = 0; // song had ended
-  if (seekTo > 1){
-    const onMeta = ()=>{ audio.removeEventListener('loadedmetadata', onMeta);
-      try { audio.currentTime = Math.min(seekTo,
-        isFinite(audio.duration) ? audio.duration : seekTo); } catch(e){} };
-    audio.addEventListener('loadedmetadata', onMeta);
-  }
+  // Seek BEFORE play (v1.2.95): the #t= media fragment makes the
+  // element load at the resume spot, and pendingResumeSeek gates
+  // tryPlay until 'seeked'/loadedmetadata verifies the clock is
+  // there -- no beginning audio, ever.
+  pendingResumeSeek = seekTo > 1 ? {id: t.id, time: seekTo} : null;
+  audio.src = streamUrl(t) +
+    (seekTo > 1 ? '#t=' + seekTo.toFixed(3) : '');
   $('nowTitle').textContent = t.title || t.filename;
   $('nowArtist').textContent = [t.artist || 'Unknown artist',
     t.album || t.folder].filter(Boolean).join(' · ');
@@ -962,6 +990,15 @@ function pruneBlobs(){
   }
 }
 function tryPlay(quiet){
+  if (resumeSeekPending()){
+    // Intent is kept (wantPlaying); finishResumeSeek() calls back
+    // here the moment the clock is verified at the resume spot.
+    if (audio.readyState >= 1 &&
+        Math.abs((audio.currentTime || 0) - pendingResumeSeek.time) > 2){
+      try { audio.currentTime = pendingResumeSeek.time; } catch(e){}
+    } else finishResumeSeek();
+    if (resumeSeekPending()) return;
+  }
   let p;
   try { p = audio.play(); } catch(e){ p = Promise.reject(e); }
   if (p && p.catch) p.catch(err => {
@@ -1379,6 +1416,7 @@ function playTrack(t, keepErrorStreak){
   const wasPaused = audio.paused, hadCurrent = !!current;
   const fromBlob = blobCache.has(blobKey(t));
   startingTrackId = t.id;
+  pendingResumeSeek = null; // a fresh track choice wins
   current=t; rememberTrack(t); if (!keepErrorStreak) errorStreak=0;
   wantPlaying=true; pendingPlay=false; playRetries=0; systemPaused=false;
   recovering=false; stallRetries=0;
@@ -1555,7 +1593,25 @@ audio.addEventListener('pause',()=>{ $('playBtn').textContent='▶';
   }
   savePlaybackState(true);
   setPlaybackState('paused'); updatePositionState(); });
-audio.addEventListener('loadedmetadata',updatePositionState);
+audio.addEventListener('loadedmetadata',()=>{
+  updatePositionState();
+  if (resumeSeekPending()){
+    if (Math.abs((audio.currentTime || 0) - pendingResumeSeek.time) > 2){
+      try { audio.currentTime = pendingResumeSeek.time; } catch(e){}
+    } else finishResumeSeek();
+  }
+});
+audio.addEventListener('seeked', finishResumeSeek);
+// Safety net: if any path starts audible playback before the
+// resume seek lands, pause and seek first -- beginning audio
+// after a "ready where you left off" is the bug (v1.2.95).
+audio.addEventListener('playing', ()=>{
+  if (resumeSeekPending() &&
+      (audio.currentTime || 0) < pendingResumeSeek.time - 2){
+    audio.pause();
+    try { audio.currentTime = pendingResumeSeek.time; } catch(e){}
+  }
+});
 audio.addEventListener('ended',()=>{
   // A dropped pipe/network can fire 'ended' mid-song; advancing
   // (or wrapping the search queue) then sounds like the song
@@ -1921,7 +1977,8 @@ function reportPlayback(force){
              art:current.art, loop:current.loop},
       playing: !audio.paused && !audio.ended,
       want_playing: wantPlaying, force: !!force,
-      position: audio.currentTime || 0,
+      position: resumeSeekPending() ? pendingResumeSeek.time
+                : (audio.currentTime || 0),
       duration: knownDuration() || current.duration || 0,
       queue: queue.slice(0,500), queue_pos: queuePos,
       shuffle, repeat})}).catch(()=>{});

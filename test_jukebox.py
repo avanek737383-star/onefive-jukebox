@@ -1141,6 +1141,18 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"async function restorePlayback()", body)
         self.assertIn(b"api/resume", body)
         self.assertIn(b"Ready where you left off at ", body)
+        # Seek-before-play gate (v1.2.95, Andrew Dec 28, 2026):
+        # tapping play before loadedmetadata used to start the
+        # song at 0:00, then cut to the resume spot. The #t=
+        # fragment loads at the spot and tryPlay is gated until
+        # the clock is verified there.
+        self.assertIn(b"pendingResumeSeek", body)
+        self.assertIn(b"'#t=' + seekTo.toFixed(3)", body)
+        self.assertIn(b"function finishResumeSeek()", body)
+        self.assertIn(b"if (resumeSeekPending()){", body)
+        # Search autocapitalizes sentences (Andrew Dec 28, 2026).
+        self.assertIn(b'autocapitalize="sentences"', body)
+        self.assertNotIn(b'autocapitalize="none"', body)
         self.assertIn(b"reportPlayback(true)", body)
         self.assertIn(b"restorePlayback();", body)
         self.assertIn(b"window.addEventListener('focus'", body)
