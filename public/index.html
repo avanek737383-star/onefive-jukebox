@@ -404,7 +404,7 @@
     margin-top:8px; overflow:hidden; }
   #nextLoadBar { height:100%; width:0%; border-radius:99px;
     background:linear-gradient(90deg,#7c4dff,#ff5da2);
-    transition:width .15s linear; }
+    transition:width .3s linear; }
   #loading { position:fixed; inset:0; background:var(--bg); z-index:50; display:flex;
     flex-direction:column; align-items:center; justify-content:center; gap:14px; }
   #loading .pct { font-size:44px; font-weight:800; }
@@ -1233,7 +1233,7 @@ function prepareUpcoming(){
 }
 function showNextLoad(t, pct, verb){
   $('nextLoadTitle').textContent = (verb || 'Loading') + ' ' + (t.title||t.filename);
-  $('nextLoadPct').textContent = pct + '%';
+  $('nextLoadPct').textContent = Math.floor(pct) + '%';
   $('nextLoadBar').style.width = pct + '%';
   $('nextLoad').classList.add('show');
 }
@@ -1297,14 +1297,14 @@ function pausePendingLoad(state, why){
   // used to say "resumes on return" for EVERY failure, even
   // while Andrew was sitting in the app watching a stalled
   // gym-Wi-Fi load, then waited 15s before retrying. In-app
-  // stalls say so and retry in 4s; "resumes on return" is
+  // stalls say so and retry in 1.5s; "resumes on return" is
   // reserved for actually backgrounded/offline, where the
   // visibility/online handlers resume instead.
   if (!document.hidden && navigator.onLine !== false){
     showNextLoad(state.t, pct, 'Connection stalled \u2014 retrying \u2014');
     toast('Connection stalled at ' + pct + '% \u2014 retrying\u2026');
     clearTimeout(state.retryTimer);
-    state.retryTimer = setTimeout(resumePendingLoad, 4000);
+    state.retryTimer = setTimeout(resumePendingLoad, 1500);
   } else {
     showNextLoad(state.t, pct, 'Paused, resumes on return —');
     toast('Load paused at ' + pct + '% — resumes when you return');
@@ -1346,12 +1346,20 @@ async function runPendingLoad(state){
   state.lastByteAt = Date.now();
   const ctrl = ('AbortController' in window) ? new AbortController() : null;
   state.abort = ctrl; state.timedOut = false;
-  // Stall watchdog: 20s with no bytes = pause, keep every chunk
-  // already downloaded, resume later from that exact byte.
+  // Stall watchdog (v1.2.97, Andrew Dec 28, 2026): a FLAC tap
+  // (Down to My Last) sat at 99% -- the live transcode pipe's
+  // last bytes + cellular tail took longer than the old flat
+  // 20s watchdog, then a 4s pause, then a Range resume for the
+  // final 626 bytes. Now: 12s with no bytes mid-load, only 4s
+  // once 90%+ is in (the tail is not worth a long stare), and
+  // a near-complete stall commits to streaming playback --
+  // the audio element Range-fetches the tail itself.
   let stallTimer = null;
   const armStall = () => { clearTimeout(stallTimer);
+    const nearDone = state.total && state.received >= 0.9 * state.total;
     stallTimer = setTimeout(()=>{ state.timedOut = true;
-      if (ctrl){ try { ctrl.abort(); } catch(e){} } }, 20000); };
+      if (ctrl){ try { ctrl.abort(); } catch(e){} } },
+      nearDone ? 4000 : 12000); };
   try {
     armStall();
     const headers = state.received > 0
@@ -1375,7 +1383,7 @@ async function runPendingLoad(state){
       else {
         let total = +r.headers.get('content-length') || 0;
         if (!total && transcoded && t.duration)
-          total = Math.round(t.duration * 24000); // 192 kbps MP3
+          total = Math.round(t.duration * 24000) + 4096; // 192k + header
         state.total = total || t.size || 0;
       }
       state.type = r.headers.get('content-type') || state.type || 'audio/mpeg';
@@ -1396,7 +1404,7 @@ async function runPendingLoad(state){
           }
           const received = state.received, total = state.total;
           if (total) showNextLoad(t,
-            Math.min(99, Math.floor(100 * received / total)),
+            Math.min(99, 100 * received / total),
             state.received > 0 && state.resumed ? 'Resumed loading' : 'Loading');
         }
       } else {
@@ -1422,6 +1430,10 @@ async function runPendingLoad(state){
     // Dec 23, 2026: 47-min Project M on gym Wi-Fi timed out and
     // the whole load was thrown away). Chunks stay in memory;
     // returning to the app (or back online) resumes via Range.
+    if (state.timedOut && state.total &&
+        state.received >= 0.9 * state.total){
+      state.commit(); return; // stream the tail, don't stare at 99%
+    }
     pausePendingLoad(state, state.timedOut ? 'timeout' : 'network');
     if (audio.ended && wantPlaying && document.hidden) next(true);
   }

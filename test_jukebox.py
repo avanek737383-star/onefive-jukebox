@@ -1118,7 +1118,7 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"function showNextLoad(t, pct, verb)", body)
         self.assertIn(b"function cancelPendingLoad(keepTap)", body)
         self.assertIn(b"r.body.getReader()", body)
-        self.assertIn(b"Math.min(99, Math.floor(100 * received / total))",
+        self.assertIn(b"Math.min(99, 100 * received / total)",
                       body)
         self.assertIn(b"showNextLoad(t, 100)", body)
         self.assertIn(b"if (pendingLoad) return;", body)
@@ -1195,7 +1195,7 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"function pauseUpcomingPrefetch()", body)
         self.assertIn(b"pauseUpcomingPrefetch(); // the tap wins", body)
         self.assertIn("Connection stalled \\u2014 retrying".encode(), body)
-        self.assertIn(b"setTimeout(resumePendingLoad, 4000)", body)
+        self.assertIn(b"setTimeout(resumePendingLoad, 1500)", body)
         self.assertNotIn(b"setTimeout(resumePendingLoad, 15000)", body)
         self.assertIn(b'id="searching"', body)
         self.assertIn(b"$('searching').hidden = false;", body)
@@ -1204,6 +1204,17 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"throw new Error('timeout')", body)
         self.assertIn(b"$('more').textContent = 'Retry';", body)
         self.assertIn(b"swap in only on success", body)
+        # 99% stall (v1.2.97, Andrew Dec 28, 2026): FLAC live
+        # transcode tail + cellular sat at 99% through the flat
+        # 20s watchdog and 4s retry pause for the last 626
+        # bytes. Adaptive watchdog (4s near-done, 12s mid-load),
+        # near-complete stall commits to streaming, fractional
+        # bar from real bytes, 1.5s in-app retry.
+        self.assertIn(b"nearDone ? 4000 : 12000", body)
+        self.assertIn(b"state.received >= 0.9 * state.total", body)
+        self.assertIn(b"stream the tail, don't stare at 99%", body)
+        self.assertIn(b"Math.min(99, 100 * received / total)", body)
+        self.assertNotIn(b"20000); };", body)
         # Same-song double-click (v1.2.40, Andrew Dec 16, 2026):
         # clicking the song already loading/starting is ignored
         # instead of cancelling and restarting it a couple of
@@ -1221,7 +1232,7 @@ class JukeboxTest(unittest.TestCase):
         # pointing-hand cursor on desktop.
         self.assertIn(b'id="nextLoadTitle"', body)
         self.assertIn(b'id="nextLoadPct"', body)
-        self.assertIn(b"$('nextLoadPct').textContent = pct + '%'", body)
+        self.assertIn(b"Math.floor(pct) + '%'", body)
         self.assertIn(b"#nextLoadPct { flex:0 0 auto;", body)
         self.assertIn(b".row, .row * { cursor:pointer; }", body)
         self.assertIn(b"@media (hover:hover)", body)

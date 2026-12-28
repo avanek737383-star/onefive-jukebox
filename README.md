@@ -11,6 +11,16 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- No more 99% stare (v1.2.97, Dec 28, 2026): tapping Alter
+  Bridge's Down to My Last (FLAC, live 192k transcode pipe over
+  cellular) reached 99%, then sat through the flat 20s stall
+  watchdog plus a 4s retry pause before a Range resume fetched
+  the final 626 bytes. The watchdog is adaptive now (12s with
+  no bytes mid-load, 4s once 90%+ is in), a near-complete stall
+  commits straight to streaming playback so the audio element
+  Range-fetches the tail, in-app retries wait 1.5s, and the
+  pill bar moves fractionally from real received bytes instead
+  of integer steps.
 - Folder re-click expands the queue (v1.2.96, Dec 28, 2026):
   the folder picker is a custom menu now (a native select
   never reports picking the same folder again). Clicking the
