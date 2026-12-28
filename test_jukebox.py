@@ -1185,14 +1185,20 @@ class JukeboxTest(unittest.TestCase):
         # The solar script must run before the stylesheet paints.
         self.assertLess(body.index(b"applySolarTheme"),
                         body.index(b"<style>"))
-        # Compact header (v1.2.8): short title shares the launcher
-        # Awake/X line (safe-area + 10px, 52px, right ~218px reserved),
-        # stats centered underneath, no 76px embedded body offset
-        # pushing the title under the floating controls.
+        # Sticky top block (v1.2.91, Andrew Dec 27, 2026): title,
+        # stacked song count, search, and folder picker all stay
+        # pinned; embedded title row shares the Aero Awake sun
+        # line (safe-area + 28px, 44px, 54px reserved right).
+        # Only the song count shows -- no folders/streamed subtext.
         self.assertIn("🎧 Jukebox".encode(), body)
-        self.assertIn(b"html.embedded h1", body)
-        self.assertIn(b"max-width:calc(100% - 218px)", body)
-        self.assertIn(b"min-height:52px", body)
+        self.assertIn(b'class="topbar"', body)
+        self.assertIn(b".topbar { position:sticky; top:0;", body)
+        self.assertIn(b"html.embedded header {", body)
+        self.assertIn(b"env(safe-area-inset-top, 0px) + 28px", body)
+        self.assertIn(b"padding-right:70px", body)
+        self.assertIn(b'id="statsNum"', body)
+        self.assertIn(b'id="statsLabel"', body)
+        self.assertNotIn("streamed from ONEFIVE".encode(), body)
         self.assertNotIn(b"html.embedded body { padding-top: 76px; }", body)
         # Folder dropdown (v1.2.7): replaces the top Shuffle button
         # and scrolling chips; All/Favorites first, folders A-Z.
@@ -1287,13 +1293,11 @@ class JukeboxTest(unittest.TestCase):
                       body)
         self.assertIn(b"updateQueueInfo()", body)
         self.assertIn(b"queue.unshift(t.id)", body)
-        # Sticky search row (v1.2.14): sticks below the launcher
-        # Awake/X line when embedded instead of sliding under the
-        # floating pills and hiding the folder dropdown; search
+        # Search row rides inside the sticky top block (v1.2.91,
+        # supersedes the v1.2.14 sticky-below-Awake row); search
         # input opts out of iOS autocorrect/smart punctuation.
         self.assertIn(b"position:sticky", body)
-        self.assertIn(b"html.embedded .bar { top:calc("
-                      b"env(safe-area-inset-top, 0px) + 66px); }", body)
+        self.assertNotIn(b"html.embedded .bar", body)
         self.assertIn(b'autocorrect="off"', body)
         # Search placeholder + clear (v1.2.16): placeholder is just
         # "Search"; changing the folder dropdown clears the search

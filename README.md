@@ -11,6 +11,17 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Sticky header (v1.2.91, Dec 27, 2026): Andrew's screenshot
+  showed songs awkwardly peeking out behind the scrolling
+  🎧 Jukebox title while only the search row stayed pinned.
+  The whole top block (title, song count, search, folder
+  picker) is now one sticky bar with a solid background, so
+  songs scroll under it cleanly. In the Aero phone shell the
+  title row aligns with the Awake sun (safe-area + 28px, 44px
+  row, 54px reserved on the right), and the stats are just the
+  song count stacked between the title and the sun — the old
+  centered subtext line (folder count, streamed-from) is gone.
+
 - Stalled-connection honesty (v1.2.90, Dec 26, 2026): Andrew's
   YMCA Wi-Fi collapsed mid-load and everything ground to a halt
   with misleading labels. Four fixes: (1) tapping a song shows
