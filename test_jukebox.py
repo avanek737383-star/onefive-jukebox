@@ -2287,5 +2287,44 @@ class StableScrubTest(unittest.TestCase):
         self.assertIn("z-index:70", fs)
 
 
+    def test_miniplayer_art_truth_dec30(self):
+        # v1.2.99: fetched cover counts immediately; playback
+        # snapshot overlays server truth over stale page state.
+        old_enriched = server.has_enriched_art
+        old_tracks = server.TRACKS
+        old_state = server._PLAYBACK["state"]
+        try:
+            server.has_enriched_art = lambda track: True
+            pub = server.public_track(
+                {"id": "creed1", "title": "With Arms Wide Open",
+                 "artist": "Creed", "album": "With Arms Wide Open",
+                 "folder": "PVIII - S", "year": "1999",
+                 "art": False, "embedded_art": True,
+                 "placeholder_art": True})
+            self.assertTrue(pub["art"])
+            self.assertEqual(pub["art_v"], "c2")
+            server.TRACKS = {"creed1": {
+                "id": "creed1", "title": "With Arms Wide Open",
+                "artist": "Creed", "album": "With Arms Wide Open",
+                "folder": "PVIII - S", "year": "1999",
+                "art": False, "embedded_art": True,
+                "placeholder_art": True, "duration": 274.7}}
+            import time as _time
+            server._PLAYBACK["state"] = {
+                "track": {"id": "creed1", "title": "With Arms Wide Open",
+                          "art": True},
+                "playing": True, "position": 10.0,
+                "duration": 274.7, "updated_at": _time.time()}
+            snap = server.playback_snapshot()
+            track = snap["state"]["track"]
+            self.assertTrue(track["art"])
+            self.assertEqual(track["art_v"], "c2")
+            self.assertEqual(track["year"], "1999")
+        finally:
+            server.has_enriched_art = old_enriched
+            server.TRACKS = old_tracks
+            server._PLAYBACK["state"] = old_state
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -11,6 +11,14 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Mini-player art truth (v1.2.99, Dec 30, 2026): Creed
+  With Arms Wide Open showed no art in the mini player --
+  same gradient placeholder, plus the playback snapshot
+  carried the reporting page stale art flag with no art_v
+  cache-buster or year. The snapshot now overlays the
+  server current public track, fetched covers in .art-cache
+  count as art immediately in public_track, and their URL
+  busts the old placeholder tile (art_v c2).
 - Real covers, year, close button (v1.2.98, Dec 30, 2026):
   Andrew's PVIII - C screenshot showed gradient placeholder
   tiles instead of album art (Seventh Day Slumber, Nine

@@ -2493,10 +2493,16 @@ def public_track(t):
     # Long sleep tracks serve a 30-min seamless loop; client
     # sets audio.loop so it plays all night from one small file.
     out["loop"] = is_long_track(t) and t.get("ext") not in TRANSCODE_EXTS
+    if has_enriched_art(t):
+        # A fetched real cover is servable the moment it lands
+        # in .art-cache, even before the enrichment pass flips
+        # the track flag (mini-player/list truth, Dec 30, 2026).
+        out["art"] = True
     out["art_v"] = (AI_COVER_VERSION
                     if uses_generated_ai_cover(t)
-                    else "c2" if needs_real_art(t)
-                    and has_enriched_art(t)
+                    else "c2" if has_enriched_art(t)
+                    and (needs_real_art(t)
+                         or not t.get("embedded_art"))
                     else "c1" if needs_real_art(t)
                     else "vgm1" if vgm_art_key(t) and t.get("art")
                     else "")
@@ -2899,6 +2905,20 @@ def playback_snapshot():
         pos = min(pos, dur)
     st["position"] = pos
     st["age_sec"] = round(age, 1)
+    # Mini-player truth (Dec 30, 2026): the reporting page may
+    # hold a stale track object (Creed placeholder counted as
+    # art, no art_v cache-buster, no year). Overlay the
+    # server's current public track so mirrors render the
+    # real cover as soon as it is fetched.
+    track = (st.get("track") or {})
+    current = TRACKS.get(track.get("id") or "")
+    if current is not None:
+        pub = public_track(current)
+        for key in ("title", "artist", "album", "year", "art",
+                    "art_v", "duration", "loop"):
+            if key in pub:
+                track[key] = pub[key]
+        st["track"] = track
     return {"state": st, "fresh": age <= PLAYBACK_FRESH_SEC}
 
 class Handler(BaseHTTPRequestHandler):
@@ -3005,7 +3025,8 @@ class Handler(BaseHTTPRequestHandler):
                     "track": {k: track.get(k) for k in
                               ("id", "title", "artist", "album",
                                "filename", "folder", "duration",
-                               "size", "mtime", "art", "loop")},
+                               "size", "mtime", "art", "art_v",
+                               "year", "loop")},
                     "playing": bool(d.get("playing")),
                     "want_playing": bool(d.get("want_playing")),
                     "position": max(0.0, _num(d.get("position"))),
