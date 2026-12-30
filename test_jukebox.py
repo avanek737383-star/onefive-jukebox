@@ -495,13 +495,15 @@ class JukeboxTest(unittest.TestCase):
         # day-long art cache; canonical/ordinary albums stay.
         out = server.public_track(comp)
         self.assertEqual(out["album"], "")
-        self.assertEqual(out["art_v"], "c1")
+        # c1 = real art pending, c2 = fetched real art cached
+        # (v1.2.98); either busts the placeholder/sleeve cache.
+        self.assertIn(out["art_v"], ("c1", "c2"))
         out = server.public_track(
             {"artist": "Skillet", "album": "Awake",
              "album_artist": "Skillet", "compilation_album": True,
              "replace_art": True})
         self.assertEqual(out["album"], "Awake")
-        self.assertEqual(out["art_v"], "c1")
+        self.assertIn(out["art_v"], ("c1", "c2"))
         out = server.public_track(
             {"artist": "Kutless", "album": "Believer",
              "album_artist": ""})
@@ -2050,7 +2052,7 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn("Midnight Alibi",server.ai_cover_svg(g))
         t={"title":"Grenade","artist":"","duration":222.0}
         self.assertTrue(server.enriched_art_path(t).endswith(".jpg"))
-        self.assertEqual(server.ART_MISS_VERSION,"8")
+        self.assertEqual(server.ART_MISS_VERSION,"9")
 
 
     def test_art_1ne_fifa_and_aliases_dec19(self):
@@ -2192,6 +2194,97 @@ class StableScrubTest(unittest.TestCase):
                              text=True, timeout=30)
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("stableTarget ok", out.stdout)
+
+
+    def test_placeholder_art_year_close_dec30(self):
+        # v1.2.98: gradient placeholder covers (700x700 JFIF 1.01,
+        # generator quant tables) are not real art; year rides
+        # right of the title; fullscreen close sits upper-left.
+        import struct
+        def jpeg(dims, jfif, quant_seed):
+            def seg(marker, payload):
+                return (b"\xff" + bytes([marker])
+                        + struct.pack(">H", len(payload) + 2)
+                        + payload)
+            # Quant payloads whose hashes match the placeholder
+            # fingerprint are not constructible here; instead
+            # verify the detector rejects near-misses and the
+            # needs_real_art wiring, plus a synthetic exact
+            # fingerprint via monkeypatched quant hashes.
+            app0 = seg(0xE0, jfif + b"\x00\x00")
+            dqt1 = seg(0xDB, bytes([0]) + bytes([quant_seed]) * 64)
+            dqt2 = seg(0xDB, bytes([1]) + bytes([quant_seed + 1]) * 64)
+            sof = seg(0xC0, bytes([8])
+                      + struct.pack(">HH", dims[1], dims[0])
+                      + bytes([3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]))
+            return b"\xff\xd8" + app0 + dqt1 + dqt2 + sof + b"\xff\xda"
+        jfif = b"JFIF\x00\x01\x01\x00\x00\x01\x00\x01"
+        data = jpeg((700, 700), jfif, 7)
+        import hashlib
+        segs = []
+        i = 2
+        while i < len(data) - 4:
+            marker = data[i + 1]
+            if marker == 0xDA:
+                break
+            length = struct.unpack(">H", data[i + 2:i + 4])[0]
+            if marker == 0xDB:
+                segs.append(hashlib.sha256(
+                    data[i + 4:i + 2 + length]).hexdigest()[:10])
+            i += 2 + length
+        old = server._PLACEHOLDER_QUANT_HASHES
+        try:
+            server._PLACEHOLDER_QUANT_HASHES = set(segs)
+            self.assertTrue(server.is_placeholder_art(data))
+            self.assertFalse(server.is_placeholder_art(
+                jpeg((1000, 1000), jfif, 7)))
+            self.assertFalse(server.is_placeholder_art(
+                jpeg((700, 700),
+                     b"JFIF\x00\x01\x02\x00\x00\x01\x00\x01", 7)))
+        finally:
+            server._PLACEHOLDER_QUANT_HASHES = old
+        self.assertTrue(server.needs_real_art(
+            {"placeholder_art": True, "album": "World We View"}))
+        self.assertFalse(server.needs_real_art(
+            {"album": "World We View"}))
+        # Year extraction from ID3 date tag.
+        try:
+            from mutagen.id3 import ID3, TIT2, TDRC
+        except ImportError:
+            self.skipTest("mutagen not available")
+        import tempfile
+        path = os.path.join(tempfile.mkdtemp(), "year.mp3")
+        with open(path, "wb") as fh:
+            fh.write((b"\xff\xfb\x90\x00" + b"\x00" * 413) * 20)
+        tags = ID3()
+        tags.add(TIT2(encoding=3, text="Absolute"))
+        tags.add(TDRC(encoding=3, text="2005-08-30"))
+        tags.save(path)
+        meta = server.read_tags({"path": path})
+        self.assertEqual(meta["year"], "2005")
+        self.assertEqual(meta["v"], 8)
+        pub = server.public_track(
+            {"id": "y1", "title": "Absolute", "artist": "TFK",
+             "album": "The Art of Breaking", "folder": "PVIII - C",
+             "year": "2005", "art": True})
+        self.assertEqual(pub["year"], "2005")
+        html = (pathlib.Path(__file__).parent
+                / "public/index.html").read_text()
+        self.assertIn("function titleWithYear(t)", html)
+        self.assertIn("title + ' \\u00b7 ' + t.year", html)
+        self.assertIn(
+            "meta.querySelector('.title').textContent="
+            "titleWithYear(t);", html)
+        self.assertIn(
+            "$('nowTitle').textContent=titleWithYear(t);", html)
+        # Fullscreen close: upper-left, always visible.
+        self.assertIn("body.fullplayer #fsBtn { position:absolute;",
+                      html)
+        fs = html.split("body.fullplayer #fsBtn {", 1)[1][:400]
+        self.assertIn("left:12px", fs)
+        self.assertNotIn("right:12px", fs)
+        self.assertIn("visibility:visible", fs)
+        self.assertIn("z-index:70", fs)
 
 
 if __name__ == "__main__":

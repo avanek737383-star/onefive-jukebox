@@ -167,11 +167,62 @@ def compilation_album(track):
 
 def needs_real_art(track):
     """Embedded art must not be served: stamped playlist cover,
-    various-artist compilation sleeve, or a curated override
-    naming the canonical album (Hero -> Awake, 3 A.M. ->
-    Yourself or Someone Like You)."""
-    return bool(track.get("stamped_art") or track.get("replace_art")
+    gradient placeholder cover, various-artist compilation
+    sleeve, or a curated override naming the canonical album
+    (Hero -> Awake, 3 A.M. -> Yourself or Someone Like You)."""
+    return bool(track.get("stamped_art")
+                or track.get("placeholder_art")
+                or track.get("replace_art")
                 or compilation_album(track))
+
+
+# Gradient placeholder covers (Andrew, Dec 30, 2026): hundreds of
+# PVIII tracks carry a generated 700x700 gradient tile with the
+# album name in white type instead of the real cover (207 files /
+# 71 distinct covers on PVIII - C alone, e.g. Seventh Day
+# Slumber "The Anthem of Angels", Nine Lashes "World We View").
+# They counted as embedded art, so the enrichment pass never
+# fetched the real cover. The generator's JPEG fingerprint is
+# exact: 700x700, JFIF 1.01 at 1x1 density, and its two
+# quantization tables -- genuine 700px covers from other sources
+# do not share all three. Placeholder tracks are treated like
+# stamped art: never served, real cover borrowed/fetched into
+# .art-cache instead. Files are never rewritten.
+_PLACEHOLDER_QUANT_HASHES = {
+    "77d55da235", "bc6ae4d8b6"}
+
+
+def is_placeholder_art(data):
+    """True for the generated gradient placeholder cover."""
+    if not data or len(data) > 60000 or data[:2] != b"\xff\xd8":
+        return False
+    i = 2
+    dims = None
+    quants = set()
+    jfif = None
+    while i < len(data) - 4:
+        if data[i] != 0xFF:
+            return False
+        marker = data[i + 1]
+        if marker == 0xDA:  # start of scan: header done
+            break
+        if i + 4 > len(data):
+            return False
+        length = int.from_bytes(data[i + 2:i + 4], "big")
+        if length < 2 or i + 2 + length > len(data):
+            return False
+        seg = data[i + 4:i + 2 + length]
+        if marker == 0xE0:
+            jfif = seg[:12]
+        elif marker == 0xDB:
+            quants.add(hashlib.sha256(seg).hexdigest()[:10])
+        elif marker in (0xC0, 0xC1, 0xC2) and len(seg) >= 5:
+            dims = (int.from_bytes(seg[3:5], "big"),
+                    int.from_bytes(seg[1:3], "big"))
+        i += 2 + length
+    return (dims == (700, 700)
+            and quants == _PLACEHOLDER_QUANT_HASHES
+            and jfif == b"JFIF\x00\x01\x01\x00\x00\x01\x00\x01")
 
 # The two stamped playlist covers themselves, by SHA-256 of the
 # embedded image bytes (audited Dec 15, 2026 across every generic
@@ -990,6 +1041,7 @@ def scan_library():
                 "album_artist": "", "generic_artist": False,
                 "genre": folder, "duration": None, "art": False,
                 "embedded_art": False, "stamped_art": False,
+                "placeholder_art": False, "year": "",
                 "compilation_album": False, "replace_art": False,
                 "art_from": "",
                 "indexed": False,
@@ -1116,6 +1168,15 @@ def read_tags(track):
         genre = _first(tags, ["TCON", "\xa9gen", "genre", "GENRE"])
         if genre:
             meta["tag_genre"] = genre
+        # Release year (Andrew, Dec 30, 2026): shown right of the
+        # song title with a dot separator. Date tags arrive as
+        # "2004", "2011-01-01T12:00:00Z", ID3 TDRC, etc.
+        date = _first(tags, ["TDRC", "TDOR", "TYER", "\xa9day",
+                             "date", "DATE", "year", "YEAR",
+                             "originalyear", "ORIGINALYEAR"])
+        year = re.search(r"(?:19|20)\d\d", date or "")
+        if year:
+            meta["year"] = year.group(0)
     # Cover art presence, and whether it is one of the stamped
     # playlist covers (hash-matched, so genuine covers on
     # generic-labelled tracks survive).
@@ -1128,6 +1189,8 @@ def read_tags(track):
         meta["art_hash"] = hashlib.sha256(art_data).hexdigest()
         if meta["art_hash"] in STAMPED_ART_HASHES:
             meta["stamped_art"] = True
+        if is_placeholder_art(art_data):
+            meta["placeholder_art"] = True
     # A leading track number baked into the title tag ("03 You
     # Really Got Me", "07 - Wearing White") is not part of the
     # song name; real numeric titles ("21 Guns", "15 Minutes")
@@ -1151,7 +1214,7 @@ def read_tags(track):
         (track.get("folder", ""), track.get("filename", "")))
     if override:
         meta.update(override)
-    meta["v"] = 7
+    meta["v"] = 8
     return {k: v for k, v in meta.items() if v not in ("", None, False)}
 
 
@@ -2204,7 +2267,7 @@ def ai_cover_png(track):
 
 # Negative-cache version: bump when the artwork matcher improves
 # so old misses are retried once instead of waiting out 30 days.
-ART_MISS_VERSION = "8"
+ART_MISS_VERSION = "9"
 
 
 def enrich_art():
@@ -2301,6 +2364,7 @@ def indexer():
     INDEX_STATE["started"] = time.time()
     done = 0
     dirty = 0
+    refresh = []
     for tid in ids:
         with LOCK:
             track = TRACKS.get(tid)
@@ -2309,6 +2373,13 @@ def indexer():
         cached = cache.get(tid)
         if cache_usable(cached, track):
             meta = cached.get("meta", {})
+            if meta.get("v", 0) < 8:
+                # v8 added year + placeholder-art detection.
+                # Serve the cached meta now (titles/art stay up)
+                # and re-read the file in the refresh pass below
+                # instead of blanking 6,000 tracks while every
+                # tag is re-read from ONEFIVE.
+                refresh.append(tid)
         else:
             meta = read_tags(track)
             cache[tid] = {"mtime": track["mtime"], "size": track["size"], "meta": meta}
@@ -2318,7 +2389,7 @@ def indexer():
                 dirty = 0
         with LOCK:
             for key in ("title", "artist", "album", "album_artist",
-                        "duration", "art"):
+                        "duration", "art", "year"):
                 if meta.get(key):
                     track[key] = meta[key]
             if meta.get("generic_artist") and not meta.get("artist"):
@@ -2329,6 +2400,8 @@ def indexer():
             track["embedded_art"] = bool(meta.get("art"))
             track["art_hash"] = meta.get("art_hash", "")
             track["stamped_art"] = bool(meta.get("stamped_art"))
+            track["placeholder_art"] = bool(
+                meta.get("placeholder_art"))
             track["compilation_album"] = bool(
                 meta.get("compilation_album")
                 or is_compilation_album(track.get("album", "")))
@@ -2347,6 +2420,52 @@ def indexer():
         done += 1
         INDEX_STATE["indexed"] = done
     save_cache(cache)
+    # Refresh pass: re-read pre-v8 files for year/placeholder
+    # flags, updating each track in place as it lands.
+    dirty = 0
+    for tid in refresh:
+        with LOCK:
+            track = TRACKS.get(tid)
+        if track is None:
+            continue
+        meta = read_tags(track)
+        cache[tid] = {"mtime": track["mtime"],
+                      "size": track["size"], "meta": meta}
+        dirty += 1
+        if dirty >= 200:
+            save_cache(cache)
+            dirty = 0
+        with LOCK:
+            for key in ("title", "artist", "album", "album_artist",
+                        "duration", "art", "year"):
+                if meta.get(key):
+                    track[key] = meta[key]
+            if meta.get("generic_artist") and not meta.get("artist"):
+                track["artist"] = ""
+            if is_generic_artist(track.get("artist", "")):
+                track["artist"] = ""
+            track["generic_artist"] = bool(meta.get("generic_artist"))
+            track["embedded_art"] = bool(meta.get("art"))
+            track["art_hash"] = meta.get("art_hash", "")
+            track["stamped_art"] = bool(meta.get("stamped_art"))
+            track["placeholder_art"] = bool(
+                meta.get("placeholder_art"))
+            track["compilation_album"] = bool(
+                meta.get("compilation_album")
+                or is_compilation_album(track.get("album", "")))
+            track["replace_art"] = bool(meta.get("replace_art"))
+            if meta.get("tag_genre"):
+                track["tag_genre"] = meta["tag_genre"]
+            track["art"] = bool(meta.get("art"))
+            if stamped_art_suppressed(track) or needs_real_art(track):
+                track["art"] = False
+            if has_enriched_art(track):
+                track["art"] = True
+            if uses_generated_ai_cover(track):
+                track["art"] = True
+            if curated_art_path(track):
+                track["art"] = True
+    save_cache(cache)
     INDEX_STATE["done"] = True
     enrich_art()
 
@@ -2355,7 +2474,7 @@ def public_track(t):
     out = {k: t.get(k) for k in (
         "id", "title", "artist", "album", "album_artist", "genre",
         "folder", "subpath", "filename", "ext", "size", "mtime",
-        "duration",
+        "duration", "year",
         "art", "indexed")}
     if is_generic_artist(out.get("artist") or ""):
         out["artist"] = ""
@@ -2376,6 +2495,8 @@ def public_track(t):
     out["loop"] = is_long_track(t) and t.get("ext") not in TRANSCODE_EXTS
     out["art_v"] = (AI_COVER_VERSION
                     if uses_generated_ai_cover(t)
+                    else "c2" if needs_real_art(t)
+                    and has_enriched_art(t)
                     else "c1" if needs_real_art(t)
                     else "vgm1" if vgm_art_key(t) and t.get("art")
                     else "")
@@ -3119,7 +3240,8 @@ class Handler(BaseHTTPRequestHandler):
             # real cover is fetched/borrowed.
             return self.send_json({"error": "no art"}, 404)
         data, mime = embedded_art(source)
-        if not data or hashlib.sha256(data).hexdigest() \
+        if not data or is_placeholder_art(data) \
+                or hashlib.sha256(data).hexdigest() \
                 in STAMPED_ART_HASHES:
             # Hash check as belt-and-braces: the eagle/flag covers
             # are never served even if a track's metadata path

@@ -11,6 +11,21 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Real covers, year, close button (v1.2.98, Dec 30, 2026):
+  Andrew's PVIII - C screenshot showed gradient placeholder
+  tiles instead of album art (Seventh Day Slumber, Nine
+  Lashes). Those placeholders are embedded in the files
+  (207 files / 71 covers on PVIII - C alone, 700x700 gradient
+  with the album name), so they counted as art and enrichment
+  never fetched the real cover. The generator JPEG fingerprint
+  (700x700, JFIF 1.01, its quant tables) now marks them
+  placeholder_art: never served, real cover borrowed/fetched
+  into .art-cache, art_v busts the cached tile. Release year
+  is read from date tags and shown right of the song title
+  with a dot separator in the list and player. The fullscreen
+  close X moved to the upper-left and stays visible. Pre-v8
+  cache entries re-read in a background refresh pass so
+  titles/art never blank while year/placeholder flags land.
 - No more 99% stare (v1.2.97, Dec 28, 2026): tapping Alter
   Bridge's Down to My Last (FLAC, live 192k transcode pipe over
   cellular) reached 99%, then sat through the flat 20s stall

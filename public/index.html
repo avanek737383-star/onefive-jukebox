@@ -337,15 +337,17 @@
   body.fullplayer #nowTitle { font-size:28px; white-space:normal; }
   body.fullplayer #nowArtist { font-size:17px; white-space:normal; }
   body.fullplayer #nowQueue { font-size:13px; }
-  /* Expanded player swaps the launcher X for this exit X
-     (v1.2.77, Andrew Dec 17, 2026): same spot/size/look as the
-     launcher close button, but it returns to the normal list
-     view instead of closing the service. The launcher overlay
-     (Awake/X) hides while expanded -- see setFullPlayer. */
+  /* Expanded player exit X (v1.2.77; moved upper-left and kept
+     always visible v1.2.98, Andrew Dec 30, 2026): returns to
+     the normal list view instead of closing the service. The
+     launcher overlay (Awake/X) hides while expanded -- see
+     setFullPlayer. */
   body.fullplayer #fsBtn { position:absolute;
-    top:calc(10px + env(safe-area-inset-top)); right:12px;
+    top:calc(10px + env(safe-area-inset-top)); left:12px;
     width:52px; height:52px; border-radius:50%; border:0;
-    background:rgba(17,17,34,.8); color:#fff; font-size:24px; }
+    background:rgba(17,17,34,.8); color:#fff; font-size:24px;
+    z-index:70; opacity:1; visibility:visible;
+    box-shadow:0 4px 18px rgba(0,0,0,.45); }
   body.fullplayer #seekRow { font-size:15px; margin-top:0; }
   body.fullplayer #seek { height:28px; }
   body.fullplayer #controls { gap:min(20px,3vw); margin-top:0; }
@@ -624,7 +626,7 @@ async function restorePlayback(){
   pendingResumeSeek = seekTo > 1 ? {id: t.id, time: seekTo} : null;
   audio.src = streamUrl(t) +
     (seekTo > 1 ? '#t=' + seekTo.toFixed(3) : '');
-  $('nowTitle').textContent = t.title || t.filename;
+  $('nowTitle').textContent = titleWithYear(t);
   $('nowArtist').textContent = [t.artist || 'Unknown artist',
     t.album || t.folder].filter(Boolean).join(' · ');
   $('nowArt').src = t.art ? artUrl(t) : '';
@@ -862,6 +864,12 @@ function chooseFolder(v){
   // not jump into the new folder when the current song ends.
   // Tapping a song here is what re-scopes the queue.
 }
+function titleWithYear(t){
+  // Year right of the song title, dot separator (v1.2.98,
+  // Andrew Dec 30, 2026): "Adrenaline \u00b7 2012".
+  const title = t.title || t.filename;
+  return t.year ? title + ' \u00b7 ' + t.year : title;
+}
 function artUrl(t, png){
   // art_v busts the day-long art cache when a track's cover is
   // drawn by the jukebox itself (Andrew's AI songs, each with a
@@ -881,7 +889,7 @@ function rowEl(t, ctx){
   else thumb.textContent='🎵';
   const meta=document.createElement('div'); meta.className='meta';
   meta.innerHTML='<div class="title"></div><div class="artist"></div>';
-  meta.querySelector('.title').textContent=t.title||t.filename;
+  meta.querySelector('.title').textContent=titleWithYear(t);
   meta.querySelector('.artist').textContent=
     [t.artist||'Unknown artist', t.folder].filter(Boolean).join(' · ');
   const dur=document.createElement('span'); dur.className='dur'; dur.textContent=fmt(t.duration);
@@ -1589,7 +1597,7 @@ function playTrack(t, keepErrorStreak){
   setMediaMetadata(t); bindMediaSession();
   setPlaybackState('playing');
   tryPlay();
-  $('nowTitle').textContent=t.title||t.filename;
+  $('nowTitle').textContent=titleWithYear(t);
   $('cur').textContent='0:00'; $('dur').textContent=fmt(t.duration);
   $('seek').value=0; paintSeekSplit();
   $('nowArtist').textContent=[t.artist||'Unknown artist',t.album||t.folder].filter(Boolean).join(' · ');
