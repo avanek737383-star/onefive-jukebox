@@ -11,6 +11,19 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Angels Among Us art + Angry Chair pair (v1.3.7, Dec 31,
+  2026): the PVIII - S "Angels Among Us" nested under Randy
+  Travis/Unknown Album showed the missing-art placeholder --
+  it is Alabama mis-tagged (decoded audio bit-identical to
+  the Christmas Mix III copy, same 262.87s), and the wrong
+  artist poisoned every art lookup. A display override names
+  Alabama, so it borrows the Christmas copy's embedded cover.
+  The two Angry Chairs are not a duplicate either: 4:36 is
+  the MTV Unplugged live recording, 4:48 the Greatest Hits
+  studio cut, but both title tags read plain "Angry Chair";
+  the live one now displays "Angry Chair (MTV Unplugged)".
+  Files untouched, as ever.
+
 - Toast never overlays the folder picker (v1.3.6, Dec 31,
   2026): the "Ready where you left off" pill painted across
   the open folder menu, hiding shelves. The toast is fixed at

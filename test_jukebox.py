@@ -2269,6 +2269,36 @@ process.exit(fail);
         self.assertNotIn("createMediaElementSource", html)
 
 
+    def test_angels_angry_chair_dec31(self):
+        # Andrew Dec 31, 2026: Angels Among Us showed no art and
+        # Angry Chair looked duplicated. The PVIII - S Angels
+        # copy is Alabama mis-tagged as Randy Travis (decoded
+        # audio identical to the Christmas Mix III copy), and
+        # the two Angry Chairs are the MTV Unplugged live cut
+        # (4:36) vs the Greatest Hits studio cut (4:48).
+        o = server.DISPLAY_OVERRIDES
+        angels = o[("PVIII - S", "Angels Among Us.MP3")]
+        self.assertEqual(angels["artist"], "Alabama")
+        chair = o[("PVIII - S",
+                   "Alice in Chains - Angry Chair "
+                   "(MTV Unplugged).mp3")]
+        self.assertEqual(chair["title"],
+                         "Angry Chair (MTV Unplugged)")
+        # With the artist corrected, the artless copy borrows
+        # the same-artist+title sibling's embedded cover.
+        donor = {"id": "donor", "artist": "Alabama",
+                 "title": "Angels Among Us", "album": "",
+                 "duration": 262.9, "embedded_art": True,
+                 "art": True}
+        recip = {"id": "recip", "artist": "Alabama",
+                 "title": "Angels Among Us", "album": "",
+                 "duration": 262.9, "art": False}
+        self.assertEqual(
+            server.apply_borrowed_art([donor, recip]), 1)
+        self.assertTrue(recip["art"])
+        self.assertEqual(recip["art_from"], "donor")
+
+
 class StableScrubTest(unittest.TestCase):
     def test_stable_target_deadband(self):
         # Extract stableTarget from the shipped page and run it in
@@ -2530,6 +2560,7 @@ console.log('ok');
                            capture_output=True, text=True, timeout=30)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertIn("ok", proc.stdout)
+
 
 
 if __name__ == "__main__":

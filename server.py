@@ -485,6 +485,28 @@ DISPLAY_OVERRIDES = {
          "artist": "Nintendo",
          "album": "Super Smash Bros. Ultimate",
          "album_artist": "Nintendo"},
+    # Angels Among Us (Andrew, Dec 31, 2026): the PVIII - S copy
+    # nested under Randy Travis/Unknown Album showed the missing-
+    # art placeholder. It is not Randy Travis at all -- decoded
+    # audio is bit-identical (same MD5, same 262.87s) to the
+    # Alabama copy in Christmas Mix III, and the song is
+    # Alabama's. The wrong artist also poisoned art lookup
+    # (no Randy Travis recording matches), so naming Alabama
+    # lets it borrow the Christmas copy's embedded cover via
+    # the same-artist+title donor path. File untouched.
+    ("PVIII - S", "Angels Among Us.MP3"):
+        {"title": "Angels Among Us", "artist": "Alabama",
+         "album_artist": "Alabama"},
+    # Angry Chair twice (Andrew, Dec 31, 2026): not a duplicate.
+    # The 4:36 copy is the MTV Unplugged live recording and the
+    # 4:48 copy is the studio cut from Greatest Hits (2001),
+    # but both title tags read plain "Angry Chair", so the pair
+    # looked like one song listed twice. Name the difference
+    # from its own filename/album, like the Brawl OST pair.
+    ("PVIII - S", "Alice in Chains - Angry Chair (MTV Unplugged).mp3"):
+        {"title": "Angry Chair (MTV Unplugged)",
+         "artist": "Alice in Chains", "album": "MTV Unplugged",
+         "album_artist": "Alice in Chains"},
 }
 
 
