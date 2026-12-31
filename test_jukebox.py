@@ -2443,5 +2443,50 @@ class StableScrubTest(unittest.TestCase):
             server._PLAYBACK["state"] = old_state
 
 
+    def test_tap_play_never_self_cancels_dec31(self):
+        # v1.3.5: skip forward twice -> "Tap play to start", and
+        # tapping Play never worked. pointerdown resume fired
+        # before the click, flipped audio.paused=false, and
+        # togglePlay read the tap as a pause.
+        html = (pathlib.Path(__file__).parent
+                / "public/index.html").read_text()
+        self.assertIn("e.target.closest('#playBtn')", html)
+        self.assertIn("const wedged = pendingPlay || audio.error", html)
+        self.assertIn("u !== audio.src", html)
+        # Execute the tap sequence in Node against the real
+        # guard + toggle decision shape: pointerdown on Play
+        # must not resume, click must choose play, not pause.
+        import shutil as _shutil, subprocess as _sp
+        node = _shutil.which("node")
+        if node:
+            script = """
+let paused=true, pendingPlay=true, wantPlaying=true, current={id:'x'};
+let resumed=0, played=0, pausedByToggle=0;
+function tryPlay(){ paused=false; played++; }
+function resumeIfWanted(){ resumed++; tryPlay(); }
+// pointerdown handler guard, verbatim shape from index.html
+function pointerdown(onPlayBtn){
+  if (onPlayBtn) return;
+  if (pendingPlay && wantPlaying && current && paused) resumeIfWanted();
+}
+function togglePlay(){
+  const wedged = pendingPlay;
+  if (paused || wedged){ pendingPlay=false; tryPlay(); }
+  else { pausedByToggle++; paused=true; }
+}
+pointerdown(true); togglePlay();   // tap on Play itself
+if (resumed!==0 || played!==1 || pausedByToggle!==0 || paused)
+  throw new Error('tap on Play self-cancelled');
+paused=true; pendingPlay=true; played=0;
+pointerdown(false);                // tap anywhere else resumes
+if (resumed!==1 || paused) throw new Error('elsewhere tap broke');
+console.log('ok');
+"""
+            proc = _sp.run([node, "-e", script],
+                           capture_output=True, text=True, timeout=30)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("ok", proc.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

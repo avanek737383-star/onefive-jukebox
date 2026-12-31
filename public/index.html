@@ -1183,7 +1183,11 @@ function updatePositionState(){
 }
 function rememberTrack(t){ if (t && t.id) trackCache.set(t.id, t); }
 function dropBlob(id){ const u = blobCache.get(id);
-  if (u){ blobCache.delete(id); URL.revokeObjectURL(u); } }
+  // Never revoke the URL assigned to the element: rapid skips
+  // could prune the blob under the playing song, leaving a dead
+  // src no tap on Play could revive (v1.3.5).
+  if (u && u !== audio.src){ blobCache.delete(id);
+    URL.revokeObjectURL(u); } }
 function pruneBlobs(){
   // Keep current + upcoming + the most recent other (for Previous);
   // revoke the rest so a long session holds ~3 songs, not hundreds.
@@ -1726,9 +1730,22 @@ $('prevBtn').onclick=()=>{ cancelPendingLoad();
   previousTrack(); };
 function togglePlay(){
   if (!current){ shufflePlay(); return; }
-  if (audio.paused){ wantPlaying=true; pendingPlay=false; playRetries=0;
-    systemPaused=false;
-    if (audio.ended) audio.currentTime=0; tryPlay(); }
+  // pendingPlay means a play() was rejected and the toast said
+  // "Tap play to start": this tap IS that tap, even if a racing
+  // resume already flipped audio.paused=false. A wedged element
+  // (error / NETWORK_NO_SOURCE / no src, e.g. a revoked blob
+  // after rapid skips) reloads fresh at the spot instead of
+  // tryPlay()ing a dead src forever (v1.3.5).
+  const wedged = pendingPlay || audio.error ||
+    audio.networkState === 3 || !audio.src;
+  if (audio.paused || wedged){ wantPlaying=true; pendingPlay=false;
+    playRetries=0; systemPaused=false;
+    if (audio.ended) audio.currentTime=0;
+    if (wedged && !audio.ended){
+      if (audio.src && audio.src.startsWith('blob:'))
+        dropBlob(blobKey(current));
+      reloadAt(audio.currentTime || 0);
+    } else tryPlay(); }
   else { cancelPendingLoad();
     markExplicitPause(); audio.pause(); } }
 $('playBtn').onclick=togglePlay;
@@ -1974,7 +1991,15 @@ if (navigator.mediaDevices && navigator.mediaDevices.addEventListener)
       setTimeout(resumeIfWanted, 800); });
 // A rejected autoplay (restored tab) resumes on first interaction
 // anywhere -- that click is the gesture Safari was waiting for.
-document.addEventListener('pointerdown',()=>{
+document.addEventListener('pointerdown',e=>{
+  // NOT on the play button: this fires before its click, and
+  // tryPlay() flips audio.paused=false synchronously, so
+  // togglePlay() then read the tap as a pause and every tap on
+  // Play self-cancelled behind "Tap play to start" (Andrew,
+  // Dec 31, 2026, after skipping forward twice). togglePlay
+  // owns that gesture; anywhere else still resumes.
+  if (e.target && e.target.closest && e.target.closest('#playBtn'))
+    return;
   if (pendingPlay && wantPlaying && current && audio.paused) resumeIfWanted();
 });
 audio.addEventListener('timeupdate',()=>{

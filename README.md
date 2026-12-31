@@ -11,6 +11,16 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Tap play actually plays (v1.3.5, Dec 31, 2026): after
+  skipping forward twice Andrew got "Tap play to start" and
+  tapping Play never worked. The document pointerdown
+  resume handler fired before the button's click, flipped
+  audio.paused to false, and togglePlay read the tap as a
+  pause -- every tap self-cancelled. The resume handler now
+  ignores the play button, togglePlay treats a rejected
+  play / wedged element as play intent with a fresh reload,
+  and blob pruning never revokes the URL in use.
+
 - Duration regression, second case (v1.3.4, Dec 31, 2026):
   Yanking Out My Heart (Nickelback FLAC, real 3:36) showed
   2:19 with -1:17 remaining and restarted unprompted -- the
