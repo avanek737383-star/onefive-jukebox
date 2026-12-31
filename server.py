@@ -666,7 +666,7 @@ CURATED_ART_OVERRIDES = {
     # blurred square lives in covers/ and wins over the
     # embedded art; the audio file is untouched.
     "T.I. ft Rihanna - Live Your Life.mp3":
-        "ultra-dance-10-blurred.jpg",
+        "ultra-dance-10-clothed-blurred.jpg",
 }
 # Pattern-keyed curated covers, for soundtracks Andrew supplied
 # art for before the audio landed (Go Vacation box art, Dec 16,
@@ -732,7 +732,7 @@ CURATED_ART_PATTERNS = [
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "25"
+CURATED_ART_VERSION = "26"
 
 
 def curated_art_path(track):

@@ -2344,18 +2344,18 @@ process.exit(fail);
         # the embedded sleeve; audio file untouched.
         name = server.CURATED_ART_OVERRIDES[
             "T.I. ft Rihanna - Live Your Life.mp3"]
-        self.assertEqual(name, "ultra-dance-10-blurred.jpg")
+        self.assertEqual(name, "ultra-dance-10-clothed-blurred.jpg")
         path = server.curated_art_path(
             {"filename": "T.I. ft Rihanna - Live Your Life.mp3",
              "title": "Live Your Life",
              "album": "Your Girls Favorite Mixtape "
                       "(Fall Edition 2)"})
         self.assertTrue(path.endswith(
-            os.path.join("covers", "ultra-dance-10-blurred.jpg")))
+            os.path.join("covers", "ultra-dance-10-clothed-blurred.jpg")))
         self.assertTrue(os.path.isfile(path))
         with open(path, "rb") as fh:
             self.assertEqual(fh.read(2), b"\xff\xd8")
-        self.assertEqual(server.CURATED_ART_VERSION, "25")
+        self.assertEqual(server.CURATED_ART_VERSION, "26")
 
 
 class StableScrubTest(unittest.TestCase):
