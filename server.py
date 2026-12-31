@@ -578,6 +578,36 @@ DISPLAY_OVERRIDES = {
         {"title": "Baby Girl", "artist": "Sugarland",
          "album": "Twice the Speed of Life",
          "album_artist": "Sugarland", "year": "2004"},
+    # Picture to Burn (Andrew, Dec 31, 2026): showed no art
+    # and album "Not Found". The LimeWire rip's album tag is
+    # literally that, so lookup could never match. It is
+    # track 2 of Taylor Swift's self-titled debut (2006);
+    # display that and serve the debut sleeve from
+    # CURATED_ART_OVERRIDES below. File untouched.
+    ("PVIII - S", "Taylor Swift - Picture To Burn.mp3"):
+        {"title": "Picture to Burn", "artist": "Taylor Swift",
+         "album": "Taylor Swift",
+         "album_artist": "Taylor Swift", "year": "2006"},
+    # E.T. (Andrew, Dec 31, 2026): showed as "ET" by Unknown
+    # artist with no year, wearing the Teenage Dream sleeve
+    # (Katy Perry nude in cotton-candy clouds). Two copies of
+    # the same recording live on the shelf ("12 Track 12 1"
+    # at the root and "12 ET" under Unknown Artist/Unknown
+    # Album, same size/duration), both untagged. It is
+    # Katy Perry's "E.T." from Teenage Dream (2010); display
+    # that for both and serve a modest curated sleeve --
+    # loose oversized hoodie and sweatpants AI-generated on,
+    # whole body blurred over the clothing, face/clouds/
+    # advisory label sharp -- from CURATED_ART_OVERRIDES
+    # below. Files untouched.
+    ("PVIII - S", "12 Track 12 1.m4a"):
+        {"title": "E.T.", "artist": "Katy Perry",
+         "album": "Teenage Dream",
+         "album_artist": "Katy Perry", "year": "2010"},
+    ("PVIII - S", "12 ET.m4a"):
+        {"title": "E.T.", "artist": "Katy Perry",
+         "album": "Teenage Dream",
+         "album_artist": "Katy Perry", "year": "2010"},
 }
 
 
@@ -734,6 +764,21 @@ CURATED_ART_OVERRIDES = {
     # Twice the Speed of Life cover.
     "Sugarland - Baby Girl.mp3":
         "twice-the-speed-of-life.jpg",
+    # Picture to Burn (Andrew, Dec 31, 2026): album tag
+    # "Not Found", no art; serve the Taylor Swift debut
+    # sleeve.
+    "Taylor Swift - Picture To Burn.mp3":
+        "taylor-swift-debut.jpg",
+    # E.T. (Andrew, Dec 31, 2026): Teenage Dream sleeve
+    # shows Katy Perry nude in clouds; Andrew asked for her
+    # whole body blurred. Loose oversized hoodie/sweatpants
+    # generated on (not tight), blur kept over the whole
+    # body/clothing, face and clouds sharp. Keyed to both
+    # untagged copies of the track.
+    "12 Track 12 1.m4a":
+        "teenage-dream-clothed-blurred.jpg",
+    "12 ET.m4a":
+        "teenage-dream-clothed-blurred.jpg",
 }
 # Pattern-keyed curated covers, for soundtracks Andrew supplied
 # art for before the audio landed (Go Vacation box art, Dec 16,
@@ -799,7 +844,7 @@ CURATED_ART_PATTERNS = [
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "29"
+CURATED_ART_VERSION = "30"
 
 
 def curated_art_path(track):

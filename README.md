@@ -11,6 +11,21 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Picture to Burn art + E.T. modest cover (v1.3.14,
+  Dec 31, 2026): Taylor Swift's "Picture to Burn" showed
+  no art and album "Not Found" -- the LimeWire rip's album
+  tag is literally that. It now displays as track 2 of her
+  self-titled debut (2006) wearing the debut sleeve. Katy
+  Perry's "E.T." showed as "ET" by Unknown artist with no
+  year (two untagged copies of the same recording) wearing
+  the Teenage Dream sleeve, nude in cotton-candy clouds;
+  Andrew asked for her whole body blurred. Both copies now
+  display "E.T." by Katy Perry, Teenage Dream (2010),
+  wearing a modest curated sleeve: loose oversized hoodie
+  and sweatpants generated on (not tight), whole body
+  blurred over the clothing, face/clouds/advisory sharp.
+  Files untouched.
+
 - Baby Girl year + cover (v1.3.13, Dec 31, 2026): Sugarland's
   "Baby Girl" showed no year and a generic "I'm A Single Mom"
   sleeve because the LimeWire rip is tagged album "Premium

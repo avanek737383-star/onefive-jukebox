@@ -2355,7 +2355,7 @@ process.exit(fail);
         self.assertTrue(os.path.isfile(path))
         with open(path, "rb") as fh:
             self.assertEqual(fh.read(2), b"\xff\xd8")
-        self.assertEqual(server.CURATED_ART_VERSION, "29")
+        self.assertEqual(server.CURATED_ART_VERSION, "30")
 
 
 class StableScrubTest(unittest.TestCase):
@@ -2692,6 +2692,43 @@ class BabyGirlArtTests(unittest.TestCase):
         self.assertTrue(pub["art"])
         self.assertEqual(pub["art_v"],
                          "curated" + server.CURATED_ART_VERSION)
+
+
+class PictureEtArtTests(unittest.TestCase):
+    """v1.3.14: Picture to Burn art + E.T. modest cover."""
+
+    def test_picture_to_burn_dec31(self):
+        o = server.DISPLAY_OVERRIDES[
+            ("PVIII - S", "Taylor Swift - Picture To Burn.mp3")]
+        self.assertEqual(o["album"], "Taylor Swift")
+        self.assertEqual(o["year"], "2006")
+        path = server.curated_art_path(
+            {"filename": "Taylor Swift - Picture To Burn.mp3",
+             "title": o["title"], "album": o["album"]})
+        self.assertTrue(path and path.endswith(
+            "taylor-swift-debut.jpg"))
+
+    def test_et_katy_perry_modest_cover_dec31(self):
+        for fn in ("12 Track 12 1.m4a", "12 ET.m4a"):
+            o = server.DISPLAY_OVERRIDES[("PVIII - S", fn)]
+            self.assertEqual(o["title"], "E.T.")
+            self.assertEqual(o["artist"], "Katy Perry")
+            self.assertEqual(o["album"], "Teenage Dream")
+            self.assertEqual(o["year"], "2010")
+            path = server.curated_art_path(
+                {"filename": fn, "title": o["title"],
+                 "album": o["album"]})
+            self.assertTrue(path and path.endswith(
+                "teenage-dream-clothed-blurred.jpg"))
+            pub = server.public_track(
+                {"id": "et1", "title": o["title"],
+                 "artist": o["artist"], "album": o["album"],
+                 "folder": "PVIII - S", "filename": fn,
+                 "art": True, "embedded_art": True,
+                 "placeholder_art": False})
+            self.assertTrue(pub["art"])
+            self.assertEqual(pub["art_v"],
+                             "curated" + server.CURATED_ART_VERSION)
 
 
 if __name__ == "__main__":
