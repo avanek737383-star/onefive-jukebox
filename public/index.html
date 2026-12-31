@@ -139,14 +139,31 @@
     min-height:44px; }
   #statsNum { font-size:16px; font-weight:700; }
   #statsLabel { color:var(--muted); font-size:12px; }
-  /* Top-hat embedded header (v1.2.91): in the Aero phone shell
-     the Awake sun sits at safe-area + 28px, 44px tall, upper
-     right. The title row shares that line (same 44px height,
-     vertically centered) and reserves 54px on the right so the
-     song count never slides under the sun. */
-  html.embedded header {
-    padding-top: calc(env(safe-area-inset-top, 0px) + 28px);
-    padding-right:70px; }
+  /* Top-hat embedded header (v1.2.91; gap fix v1.3.0, Andrew
+     Dec 31, 2026): in the Aero phone shell the app iframe
+     already starts below the safe area and the Awake sun sits
+     28px into that frame, 44px tall, upper right. iOS still
+     reports the full safe-area inset inside the iframe, so
+     adding env() here counted the notch twice -- a wasted
+     blank band pushed the title a whole inset below the sun.
+     Embedded padding is therefore a plain 28px: title, song
+     count, and sun share one 44px line, with 64px reserved on
+     the right (sun at right:12px + 44px + an 8px gap) so the
+     count never slides under it. Wider embedded windows (Aero
+     desktop, no sun) keep the neat standalone 14px top. */
+  html.embedded header { padding-top:14px; }
+  @media (max-width:760px) {
+    html.embedded header { padding-top:28px; padding-right:64px; }
+  }
+  /* Phone landscape: Aero's nav becomes a 48px right rail and
+     the sun moves to top:6px, 40px tall, right:60px -- 12px
+     clear of the iframe's right edge. A 4px top puts the 44px
+     title row's center on the sun's center; 60px right keeps
+     the same 8px gap to the count. No wasted band either way. */
+  @media (orientation:landscape) and (max-height:500px)
+      and (pointer:coarse) {
+    html.embedded header { padding-top:4px; padding-right:60px; }
+  }
   html.embedded h1 { font-size:clamp(20px, 6vw, 25px); }
   .bar { display:flex; gap:8px; padding:6px 16px 10px; }
   input[type=search] { flex:1; min-width:0; font-size:16px; padding:12px 14px;

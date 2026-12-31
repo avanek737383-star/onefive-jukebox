@@ -11,6 +11,18 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Header on the Awake line, no wasted gap (v1.3.0, Dec 31,
+  2026): in Aero the app iframe already starts below the safe
+  area, but iOS still reports the full safe-area inset inside
+  the iframe, so the embedded header's safe-area + 28px top
+  counted the notch twice and left a blank band with the
+  title sitting well below the Awake sun. Embedded top
+  padding is a plain 28px now -- title, song count, and sun
+  share one 44px line, right reserve tightened to 64px (sun
+  + 8px gap). Phone landscape matches the rail sun (top 6px,
+  40px) with a 4px top / 60px right, and wider embedded
+  windows keep the standalone 14px top. Standalone layout is
+  unchanged.
 - Mini-player art truth (v1.2.99, Dec 30, 2026): Creed
   With Arms Wide Open showed no art in the mini player --
   same gradient placeholder, plus the playback snapshot

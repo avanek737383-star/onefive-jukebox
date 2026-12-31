@@ -1283,15 +1283,28 @@ class JukeboxTest(unittest.TestCase):
                         body.index(b"<style>"))
         # Sticky top block (v1.2.91, Andrew Dec 27, 2026): title,
         # stacked song count, search, and folder picker all stay
-        # pinned; embedded title row shares the Aero Awake sun
-        # line (safe-area + 28px, 44px, 54px reserved right).
-        # Only the song count shows -- no folders/streamed subtext.
+        # pinned. Header gap fix (v1.3.0, Andrew Dec 31, 2026):
+        # Aero's iframe already starts below the safe area and
+        # iOS reports the full inset inside it, so embedded top
+        # padding must be a plain 28px (title/count on the Awake
+        # sun's 44px line, 64px reserved right) -- never
+        # safe-area + 28px, which double-counted the notch into
+        # a wasted blank band. Landscape matches the rail sun;
+        # wider embedded windows keep 14px. Only the song count
+        # shows -- no folders/streamed subtext.
         self.assertIn("🎧 Jukebox".encode(), body)
         self.assertIn(b'class="topbar"', body)
         self.assertIn(b".topbar { position:sticky; top:0;", body)
-        self.assertIn(b"html.embedded header {", body)
-        self.assertIn(b"env(safe-area-inset-top, 0px) + 28px", body)
-        self.assertIn(b"padding-right:70px", body)
+        self.assertIn(b"html.embedded header { padding-top:14px; }",
+                      body)
+        self.assertIn(b"html.embedded header { padding-top:28px; "
+                      b"padding-right:64px; }", body)
+        self.assertIn(b"html.embedded header { padding-top:4px; "
+                      b"padding-right:60px; }", body)
+        self.assertNotIn(
+            b"html.embedded header {\n    padding-top: calc("
+            b"env(safe-area-inset-top, 0px) + 28px);", body)
+        self.assertNotIn(b"padding-right:70px", body)
         self.assertIn(b'id="statsNum"', body)
         self.assertIn(b'id="statsLabel"', body)
         self.assertNotIn("streamed from ONEFIVE".encode(), body)
