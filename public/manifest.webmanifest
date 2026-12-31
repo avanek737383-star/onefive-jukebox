@@ -1,7 +1,7 @@
 {
   "name": "ONEFIVE Jukebox",
   "short_name": "Jukebox",
-  "start_url": ".",
+  "start_url": "./?source=pwa",
   "display": "standalone",
   "background_color": "#14101f",
   "theme_color": "#14101f",
@@ -24,5 +24,7 @@
       "type": "image/svg+xml",
       "purpose": "any"
     }
-  ]
+  ],
+  "id": "onefive-jukebox",
+  "scope": "."
 }

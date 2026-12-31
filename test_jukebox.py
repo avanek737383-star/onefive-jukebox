@@ -2013,7 +2013,11 @@ class JukeboxTest(unittest.TestCase):
         status, _, body = self.get("/favicon.svg")
         self.assertIn(b"<svg", body)
         status, _, body = self.get("/manifest.webmanifest")
-        icons = json.loads(body)["icons"]
+        man = json.loads(body)
+        self.assertEqual(man["id"], "onefive-jukebox")  # bare id, WebKit 267810
+        self.assertEqual(man["scope"], ".")
+        self.assertIn("source=pwa", man["start_url"])
+        icons = man["icons"]
         self.assertTrue(icons)
         for icon in icons:
             src = "/" + icon["src"].split("?")[0]

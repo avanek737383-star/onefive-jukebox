@@ -11,6 +11,16 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Now Playing tap opens Jukebox (v1.3.1, Dec 31, 2026): iOS
+  opened Chrome Remote Desktop from the lock-screen music
+  card -- WebKit bug 267810, installed web apps without a
+  manifest id resolve ambiguously and iOS picks another app.
+  Manifest now carries bare id "onefive-jukebox" (path-form
+  ids still failed on iOS), explicit scope, PWA start_url,
+  Apple web-app metas. Andrew must delete and re-add the
+  Home Screen Jukebox once: iOS reads the manifest only at
+  install time. Aero/Launcher manifests got bare ids too.
+
 - Header on the Awake line, no wasted gap (v1.3.0, Dec 31,
   2026): in Aero the app iframe already starts below the safe
   area, but iOS still reports the full safe-area inset inside
