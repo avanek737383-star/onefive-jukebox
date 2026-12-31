@@ -608,6 +608,16 @@ DISPLAY_OVERRIDES = {
         {"title": "E.T.", "artist": "Katy Perry",
          "album": "Teenage Dream",
          "album_artist": "Katy Perry", "year": "2010"},
+    # Never Say Never (Andrew, Dec 31, 2026): showed no year
+    # and album "Chillseeker". The LimeWire rip is tagged
+    # with that album and no year at all. It is from The
+    # Fray's self-titled album (2009, iTunes catalog);
+    # display that and serve the self-titled sleeve from
+    # CURATED_ART_OVERRIDES below. File untouched.
+    ("PVIII - S", "The Fray- Never Say Never.mp3"):
+        {"title": "Never Say Never", "artist": "The Fray",
+         "album": "The Fray",
+         "album_artist": "The Fray", "year": "2009"},
 }
 
 
@@ -779,6 +789,11 @@ CURATED_ART_OVERRIDES = {
         "teenage-dream-clothed-blurred.jpg",
     "12 ET.m4a":
         "teenage-dream-clothed-blurred.jpg",
+    # Never Say Never (Andrew, Dec 31, 2026): album tag
+    # "Chillseeker", no year; serve The Fray self-titled
+    # sleeve so the corrected album keeps its real cover.
+    "The Fray- Never Say Never.mp3":
+        "the-fray-self-titled.jpg",
 }
 # Pattern-keyed curated covers, for soundtracks Andrew supplied
 # art for before the audio landed (Go Vacation box art, Dec 16,
@@ -844,7 +859,7 @@ CURATED_ART_PATTERNS = [
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "30"
+CURATED_ART_VERSION = "31"
 
 
 def curated_art_path(track):

@@ -2355,7 +2355,7 @@ process.exit(fail);
         self.assertTrue(os.path.isfile(path))
         with open(path, "rb") as fh:
             self.assertEqual(fh.read(2), b"\xff\xd8")
-        self.assertEqual(server.CURATED_ART_VERSION, "30")
+        self.assertEqual(server.CURATED_ART_VERSION, "31")
 
 
 class StableScrubTest(unittest.TestCase):
@@ -2729,6 +2729,32 @@ class PictureEtArtTests(unittest.TestCase):
             self.assertTrue(pub["art"])
             self.assertEqual(pub["art_v"],
                              "curated" + server.CURATED_ART_VERSION)
+
+
+class NeverSayNeverArtTests(unittest.TestCase):
+    """v1.3.15: Never Say Never year + album (Dec 31)."""
+
+    def test_never_say_never_dec31(self):
+        o = server.DISPLAY_OVERRIDES[
+            ("PVIII - S", "The Fray- Never Say Never.mp3")]
+        self.assertEqual(o["artist"], "The Fray")
+        self.assertEqual(o["album"], "The Fray")
+        self.assertEqual(o["year"], "2009")
+        path = server.curated_art_path(
+            {"filename": "The Fray- Never Say Never.mp3",
+             "title": o["title"], "album": o["album"]})
+        self.assertTrue(path and path.endswith(
+            "the-fray-self-titled.jpg"))
+        pub = server.public_track(
+            {"id": "nsn1", "title": o["title"],
+             "artist": o["artist"], "album": o["album"],
+             "folder": "PVIII - S",
+             "filename": "The Fray- Never Say Never.mp3",
+             "art": True, "embedded_art": True,
+             "placeholder_art": False})
+        self.assertTrue(pub["art"])
+        self.assertEqual(pub["art_v"],
+                         "curated" + server.CURATED_ART_VERSION)
 
 
 if __name__ == "__main__":

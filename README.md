@@ -11,6 +11,14 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Never Say Never year + album (v1.3.15, Dec 31, 2026):
+  The Fray's "Never Say Never" showed no year and album
+  "Chillseeker" because the LimeWire rip is tagged with
+  that album and no year. It is from their self-titled
+  album (2009); it now displays that album and year
+  wearing the self-titled sleeve as a curated cover.
+  File untouched.
+
 - Picture to Burn art + E.T. modest cover (v1.3.14,
   Dec 31, 2026): Taylor Swift's "Picture to Burn" showed
   no art and album "Not Found" -- the LimeWire rip's album
