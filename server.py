@@ -659,6 +659,14 @@ CURATED_ART_OVERRIDES = {
     # over the fetched VGM sleeve. File untouched.
     "Sonic The Hedgehog 2 (Gensis + Mega Drive).mp3":
         "sonic-the-hedgehog-2.jpg",
+    # Ultra Dance 10 cover blur (Andrew, Dec 31, 2026): the
+    # embedded sleeve for Live Your Life shows a woman in a
+    # bikini top. Andrew asked for her body blurred from the
+    # shoulders down, face and lettering untouched. The
+    # blurred square lives in covers/ and wins over the
+    # embedded art; the audio file is untouched.
+    "T.I. ft Rihanna - Live Your Life.mp3":
+        "ultra-dance-10-blurred.jpg",
 }
 # Pattern-keyed curated covers, for soundtracks Andrew supplied
 # art for before the audio landed (Go Vacation box art, Dec 16,
@@ -724,7 +732,7 @@ CURATED_ART_PATTERNS = [
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "24"
+CURATED_ART_VERSION = "25"
 
 
 def curated_art_path(track):

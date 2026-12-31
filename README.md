@@ -11,6 +11,16 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Ultra Dance 10 cover blur (v1.3.9, Dec 31, 2026): the
+  embedded sleeve on "Live Your Life" (T.I. featuring
+  Rihanna) is the Ultra Dance 10 cover, a woman in a bikini
+  top. Andrew asked for her body blurred from the shoulders
+  down with her face and the lettering left sharp. The
+  blurred square lives in `covers/ultra-dance-10-blurred.jpg`
+  as a curated art override keyed by exact filename, so it
+  wins over the embedded sleeve in the list, Now Playing,
+  and lock-screen art. Audio file untouched, as ever.
+
 - All Your Life art (v1.3.8, Dec 31, 2026): "Love All Your
   Life" by The Band Perry showed the missing-art placeholder.
   That title is the lyric, not the song: the track is "All

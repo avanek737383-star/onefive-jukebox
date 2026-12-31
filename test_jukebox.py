@@ -2337,6 +2337,26 @@ process.exit(fail);
             "artist": "The Band Perry", "v": 8}}
         self.assertFalse(server.cache_usable(stale, track))
 
+    def test_ultra_dance_cover_blur_dec31(self):
+        # Andrew Dec 31, 2026: blur the Ultra Dance 10 cover
+        # model from the shoulders down, face/lettering sharp.
+        # Curated override keyed by exact filename wins over
+        # the embedded sleeve; audio file untouched.
+        name = server.CURATED_ART_OVERRIDES[
+            "T.I. ft Rihanna - Live Your Life.mp3"]
+        self.assertEqual(name, "ultra-dance-10-blurred.jpg")
+        path = server.curated_art_path(
+            {"filename": "T.I. ft Rihanna - Live Your Life.mp3",
+             "title": "Live Your Life",
+             "album": "Your Girls Favorite Mixtape "
+                      "(Fall Edition 2)"})
+        self.assertTrue(path.endswith(
+            os.path.join("covers", "ultra-dance-10-blurred.jpg")))
+        self.assertTrue(os.path.isfile(path))
+        with open(path, "rb") as fh:
+            self.assertEqual(fh.read(2), b"\xff\xd8")
+        self.assertEqual(server.CURATED_ART_VERSION, "25")
+
 
 class StableScrubTest(unittest.TestCase):
     def test_stable_target_deadband(self):
