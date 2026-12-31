@@ -1158,8 +1158,9 @@ function setMediaMetadata(t){
 // list right above it said 3:01 (Andrew, Dec 16, 2026). Worse,
 // iOS sometimes reports the buffered-so-far length as a finite
 // duration on that pipe -- This Is Love (FLAC, first play)
-// showed 0:40 of its real 3:20 in the player, the seek bar, and
-// Media Session lock-screen position (Andrew, Dec 31, 2026).
+// showed 0:40 of its real 3:20, and Yanking Out My Heart
+// showed 2:19 with -1:17 remaining against a real 3:36 before
+// restarting unprompted (Andrew, Dec 31, 2026).
 // The library duration is the truth; the element only wins when
 // it roughly agrees, or for loop tracks, whose derived
 // 30-minute file is far shorter than the library's multi-hour

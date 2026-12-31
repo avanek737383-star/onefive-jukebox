@@ -1064,6 +1064,36 @@ class JukeboxTest(unittest.TestCase):
         self.assertNotIn(
             "if (pos > 1 && isFinite(audio.duration)) "
             "audio.currentTime=pos;", html)
+        # Execute knownDuration() itself against both reported
+        # cases (Dec 31, 2026): This Is Love element 40s vs
+        # library 200.5s, Yanking Out My Heart element 139s
+        # (2:19, -1:17 remaining) vs library 216s (3:36). The
+        # library must win both; a cache file's element
+        # duration and loop tracks keep the element's word.
+        import re as _re
+        import shutil as _shutil
+        import subprocess as _sp
+        node = _shutil.which("node")
+        if node:
+            fn = _re.search(r"function knownDuration\(\)\{.*?\n\}",
+                            html, _re.S).group(0)
+            script = (
+                "let audio={duration:0}, current=null;\n" + fn + """
+const cases=[
+ [40,200.5,false,200.5],[139,216,false,216],
+ [Infinity,216,false,216],[215.97,216,false,215.97],
+ [1800,86400,true,1800],[NaN,0,false,0]];
+let fail=0;
+for(const [el,lib,loop,want] of cases){
+  audio.duration=el; current={duration:lib,loop};
+  const got=knownDuration();
+  if(got!==want){console.log('FAIL',el,lib,loop,got,want);fail++;}
+}
+process.exit(fail);
+""")
+            proc = _sp.run([node, "-e", script],
+                           capture_output=True, text=True, timeout=30)
+            self.assertEqual(proc.returncode, 0, proc.stdout)
 
     def test_index_page(self):
         status, headers, body = self.get("/")

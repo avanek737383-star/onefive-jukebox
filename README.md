@@ -11,6 +11,18 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Duration regression, second case (v1.3.4, Dec 31, 2026):
+  Yanking Out My Heart (Nickelback FLAC, real 3:36) showed
+  2:19 with -1:17 remaining and restarted unprompted -- the
+  same live-pipe under-report as This Is Love, caught before
+  the v1.3.2 server half was restarted in. Verified against
+  the fix: library/source/cache durations all 216.0/215.97s,
+  a Range seek at the 2:19 mark returns exact cached bytes,
+  and the test suite now executes knownDuration() in Node
+  against both songs' numbers (40 of 200.5, 139 of 216)
+  instead of only string-matching it. The v1.3.2/v1.3.3
+  server restart landed Dec 31 late morning; the FLAC/WAV
+  warm-up is running niced from there.
 - Shuffle Previous means the song that actually played
   (v1.3.3, Dec 31, 2026): Previous used to play queuePos-1,
   whatever sat before the current song in the shelf list, so
