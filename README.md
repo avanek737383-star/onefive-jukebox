@@ -11,6 +11,22 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Duration truth + stall recovery at the spot (v1.3.2, Dec 31,
+  2026): This Is Love (Kutless FLAC, first play) showed 0:40
+  instead of 3:20 and "Stream stalled — reconnecting"
+  restarted it in the background. A first-play FLAC/WAV
+  arrived as a live transcode pipe (no Content-Length, Range
+  ignored); iOS reported the buffered-so-far length as the
+  duration, the player/Media Session believed the element
+  over the library, and stall recovery's currentTime clamp
+  restarted from 0. Now: the library duration wins whenever
+  the element under-reports by >10% (loop tracks excepted);
+  stall recovery and scrubbing beyond the buffered end reload
+  at the exact spot behind the resume-seek gate; the server
+  waits for the transcode cache and answers mid-song Range
+  requests exactly instead of piping from 0; FLAC/WAV join
+  the niced background warm-up so first plays are seekable
+  files; pipe streams finally leave a log line.
 - Now Playing tap opens Jukebox (v1.3.1, Dec 31, 2026): iOS
   opened Chrome Remote Desktop from the lock-screen music
   card -- WebKit bug 267810, installed web apps without a

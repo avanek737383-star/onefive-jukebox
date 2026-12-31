@@ -80,9 +80,13 @@ LONG_TRACK_BITRATE = "128k"
 # 10 s crossfade makes the loop point inaudible in noise.
 LONG_LOOP_SECONDS = 1800
 LONG_LOOP_XFADE = 10
-# Lossless is on-demand only: 424 FLACs must not all transcode
-# at startup and hammer the NUC for hours.
-WARM_TRANSCODE_EXTS = {".wma", ".opus", ".ogg"}
+# Lossless used to be on-demand only, but a first play then
+# arrives as a live pipe: iOS reports only the buffered-so-far
+# duration (This Is Love showed 0:40 of 3:20, Andrew, Dec 31,
+# 2026) and stall recovery restarts from 0. Warm FLAC/WAV too
+# -- sequential, smallest first, niced -- so first plays are
+# seekable files. ~424 FLACs land over the first hours.
+WARM_TRANSCODE_EXTS = {".wma", ".opus", ".ogg", ".flac", ".wav"}
 SKIP_DIRS = {"Quarantine 2", "_quarantine_dupes", "$RECYCLE.BIN", "System Volume Information"}
 # Whitelisted static assets (favicon / install icons), path -> (file, type).
 STATIC_FILES = {
@@ -2742,6 +2746,30 @@ def ensure_transcode_async(track):
     return None
 
 
+def wait_for_transcode(track, timeout):
+    """Cache path once the build lands, or None on timeout.
+
+    A mid-song Range request (seek / stall recovery / download
+    resume) must wait for the seekable file: answering it with
+    the live pipe ignores Range and restarts the song from 0
+    (Andrew, Dec 31, 2026, This Is Love). First play (no Range
+    or bytes=0-) still pipes immediately, no silence up front.
+    """
+    dest = ensure_transcode_async(track)
+    if dest:
+        return dest
+    try:
+        dest = transcode_cache_path(track)
+    except OSError:
+        return None
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if os.path.isfile(dest):
+            return dest
+        time.sleep(0.25)
+    return dest if os.path.isfile(dest) else None
+
+
 def is_long_track(track):
     """Multi-hour, hundred-megabyte native file: sleep noise and
     giant OSTs. Shorter/lighter tracks stream as-is."""
@@ -2816,11 +2844,19 @@ def ensure_long_track_async(track):
 
 
 def warm_transcodes():
-    """Pre-transcode every Opus/Ogg/WMA track sequentially at
-    startup (~22 tracks) so Andrew never hits the live pipe."""
+    """Pre-transcode every pipe-format track sequentially at
+    startup so Andrew never hits the live pipe: Opus/Ogg/WMA
+    first (~26), then FLAC/WAV smallest-first. Niced -- this
+    is background catch-up over hours, never in playback's way
+    (v1.3.2, Dec 31, 2026)."""
+    try:
+        os.nice(10)
+    except OSError:
+        pass
     todo = sorted((tr for tr in list(TRACKS.values())
                    if tr["ext"] in WARM_TRANSCODE_EXTS),
-                  key=lambda tr: tr.get("size") or 0)
+                  key=lambda tr: (tr["ext"] in (".flac", ".wav"),
+                                  tr.get("size") or 0))
     done = 0
     for tr in todo:
         try:
@@ -3121,24 +3157,46 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
+    def _range_start(self):
+        """First byte of a Range request; suffix ranges count as
+        mid-song (they ask for the tail, not the head)."""
+        header = self.headers.get("Range", "") or ""
+        m = re.match(r"bytes=(\d+)-", header)
+        if m:
+            return int(m.group(1))
+        return 1 if re.match(r"bytes=-\d+", header) else 0
+
     def stream(self, tid):
         track = TRACKS.get(tid)
         if not track or not os.path.isfile(track["path"]):
             return self.send_json({"error": "unknown track"}, 404)
         if track["ext"] in TRANSCODE_EXTS:
             cached = ensure_transcode_async(track)
+            if not cached and self._range_start() > 0:
+                # Seek / stall-recovery / resume into a track
+                # whose transcode is still building: wait for
+                # the file and answer the Range exactly,
+                # instead of piping from 0 and restarting the
+                # song (Andrew, Dec 31, 2026, This Is Love).
+                cached = wait_for_transcode(
+                    track,
+                    timeout=min(600, max(
+                        90, int((track.get("duration") or 0) * 1.5))))
             if cached:
-                return self.serve_range(cached, "audio/mpeg")
+                return self.serve_range(cached, "audio/mpeg",
+                                        label=f"cache {tid}")
             return self.transcode(track)
         if is_long_track(track):
             derived = ensure_long_track_async(track)
             if derived:
-                return self.serve_range(derived, "audio/mpeg")
+                return self.serve_range(derived, "audio/mpeg",
+                                        label=f"longloop {tid}")
         return self.serve_range(
             track["path"],
-            CONTENT_TYPES.get(track["ext"], "application/octet-stream"))
+            CONTENT_TYPES.get(track["ext"], "application/octet-stream"),
+            label=f"native {tid}")
 
-    def serve_range(self, path, ctype):
+    def serve_range(self, path, ctype, label=""):
         size = os.path.getsize(path)
         range_header = self.headers.get("Range", "")
         start, end = 0, size - 1
@@ -3191,7 +3249,7 @@ class Handler(BaseHTTPRequestHandler):
         # crackle): range churn / aborted pulls are invisible
         # without it, and lock-screen underruns are exactly the
         # kind of bug that needs receipts.
-        print(f"stream {status} range={start}-{end}/{size} "
+        print(f"stream {label} {status} range={start}-{end}/{size} "
               f"sent={sent} secs={time.time()-t0:.1f} "
               f"ua={self.headers.get('User-Agent','')[:60]}",
               flush=True)
@@ -3210,12 +3268,15 @@ class Handler(BaseHTTPRequestHandler):
             ["ffmpeg", "-v", "error", "-i", track["path"],
              "-vn", "-codec:a", "libmp3lame", "-b:a", "192k", "-f", "mp3", "-"],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        sent = 0
+        t0 = time.time()
         try:
             while True:
                 chunk = proc.stdout.read(65536)
                 if not chunk:
                     break
                 self.wfile.write(chunk)
+                sent += len(chunk)
         except (BrokenPipeError, ConnectionResetError):
             proc.kill()
         finally:
@@ -3223,6 +3284,10 @@ class Handler(BaseHTTPRequestHandler):
                 proc.wait(timeout=5)
             except Exception:
                 proc.kill()
+        print(f"stream pipe {track['id']} sent={sent} "
+              f"secs={time.time()-t0:.1f} "
+              f"ua={self.headers.get('User-Agent','')[:60]}",
+              flush=True)
 
     def art(self, tid, params=None):
         track = TRACKS.get(tid)
@@ -3284,7 +3349,8 @@ def main():
     print(f"ONEFIVE Jukebox: {len(TRACKS)} tracks, {len(FOLDERS)} folders, "
           f"root={ROOT}, http://{HOST}:{PORT}", flush=True)
     threading.Thread(target=indexer, daemon=True).start()
-    threading.Thread(target=warm_transcodes, daemon=True).start()
+    if not os.environ.get("JUKEBOX_NO_WARM"):
+        threading.Thread(target=warm_transcodes, daemon=True).start()
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
 
 

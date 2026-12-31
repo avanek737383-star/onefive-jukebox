@@ -1118,13 +1118,24 @@ function setMediaMetadata(t){
   } catch(e){}
 }
 // The library knows every track's duration even when the element
-// does not: a transcoded Opus/Ogg/WMA track used to arrive as a
-// live pipe with duration Infinity, so the player showed "-:--"
-// while the list right above it said 3:01 (Andrew, Dec 16, 2026).
-// Prefer the element's duration, fall back to the known one.
+// does not: a transcoded track used to arrive as a live pipe
+// with duration Infinity, so the player showed "-:--" while the
+// list right above it said 3:01 (Andrew, Dec 16, 2026). Worse,
+// iOS sometimes reports the buffered-so-far length as a finite
+// duration on that pipe -- This Is Love (FLAC, first play)
+// showed 0:40 of its real 3:20 in the player, the seek bar, and
+// Media Session lock-screen position (Andrew, Dec 31, 2026).
+// The library duration is the truth; the element only wins when
+// it roughly agrees, or for loop tracks, whose derived
+// 30-minute file is far shorter than the library's multi-hour
+// duration on purpose.
 function knownDuration(){
-  if (isFinite(audio.duration) && audio.duration) return audio.duration;
-  return (current && current.duration) || 0;
+  const lib = (current && current.duration) || 0;
+  const el = (isFinite(audio.duration) && audio.duration)
+    ? audio.duration : 0;
+  if (lib && !(current && current.loop) && el < lib * 0.9)
+    return lib;
+  return el || lib;
 }
 function updatePositionState(){
   if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return;
@@ -1793,20 +1804,42 @@ audio.addEventListener('ended',()=>{
   if (pendingLoad) return; // tapped song still loading; it switches at 100%
   next(true);
 });
+// Reload the current track AT a position, never from 0: the
+// #t= fragment + pendingResumeSeek gate (v1.2.95) hold playback
+// until the clock verifies at the spot. The old stall recovery
+// set currentTime on canplay; on a first-play transcode pipe
+// iOS clamped it to the buffered-so-far duration and the song
+// restarted in the background (Andrew, Dec 31, 2026). The
+// server now answers the seek's Range request from the
+// finished transcode cache, so the seek lands exactly. The
+// timeout accepts wherever the clock is rather than sitting
+// silent forever if a seek never lands.
+function reloadAt(pos){
+  if (!current) return;
+  const id = current.id;
+  const blob = blobCache.get(blobKey(current));
+  pendingResumeSeek = pos > 1 ? {id, time: pos} : null;
+  audio.src = blob || (streamUrl(current) +
+    (pos > 1 ? '#t=' + pos.toFixed(3) : ''));
+  audio.load();
+  if (wantPlaying) tryPlay(true);
+  setTimeout(()=>{
+    if (pendingResumeSeek && pendingResumeSeek.id === id &&
+        pendingResumeSeek.time === pos){
+      pendingResumeSeek = null; recovering = false;
+      if (wantPlaying && current && current.id === id &&
+          audio.paused && !audio.ended) tryPlay(true);
+    }
+  }, 20000);
+}
 function recoverStall(){
   if (!current || recovering || !wantPlaying) return;
   if (++stallRetries > 3){ markExplicitPause(); setPlaybackState('paused');
     toast('Stream stalled — tap play to retry'); return; }
   recovering=true;
-  const pos=audio.currentTime, id=current.id;
+  const pos=audio.currentTime;
   toast('Stream stalled — reconnecting…');
-  audio.src = blobCache.get(blobKey(current)) || streamUrl(current);
-  const resume=()=>{ audio.removeEventListener('canplay',resume);
-    if (pos > 1 && isFinite(audio.duration)) audio.currentTime=pos;
-    const p=audio.play();
-    if (p && p.catch) p.catch(()=>{ recovering=false; pendingPlay=true; }); };
-  audio.addEventListener('canplay',resume);
-  audio.load();
+  reloadAt(pos);
   setTimeout(()=>{ recovering=false; }, 20000);
 }
 audio.addEventListener('error',()=>{
@@ -1973,12 +2006,26 @@ function restoreSeekUi(){
   paintSeekSplit();
 }
 function commitSeek(target){
-  // Only seek when the element has a real (finite) duration: on a
-  // live pipe currentTime= would restart the stream from 0.
+  target = Math.max(0, target);
+  const known = knownDuration();
+  // Beyond what the element admits to (live pipe under-reporting
+  // its duration, Dec 31, 2026): clamping landed the scrub at
+  // the buffered end, and a bare currentTime= on the pipe
+  // restarts from 0. Reload at the target instead -- the server
+  // answers that Range from the transcode cache.
+  if (known && target <= known &&
+      !(isFinite(audio.duration) && audio.duration >= target - 2)){
+    lastTime = target; lastProgressAt = Date.now();
+    reloadAt(target);
+    $('cur').textContent = fmt(target);
+    seekEl.value = Math.round(SEEK_MAX * target / known);
+    paintSeekSplit(); updatePositionState();
+    savePlaybackState(true); reportPlayback(true);
+    return;
+  }
   if (!(isFinite(audio.duration) && audio.duration)){
     restoreSeekUi(); return;
   }
-  target = Math.max(0, target);
   audio.currentTime = Math.min(target, audio.duration);
   lastTime = audio.currentTime; lastProgressAt = Date.now();
   // Seeking a stalled/paused-but-wanted stream (seek to 0 after
@@ -2112,7 +2159,7 @@ function bindMediaSession(){
     if (audio.currentTime > 3){ audio.currentTime=0; tryPlay(true); }
     else playAt(queuePos-1); });
   on('seekto', e=>{ if (e.seekTime != null){
-    audio.currentTime=e.seekTime; updatePositionState(); } });
+    commitSeek(e.seekTime); } });
   on('seekbackward', null);
   on('seekforward', null);
 }

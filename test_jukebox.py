@@ -1004,6 +1004,62 @@ class JukeboxTest(unittest.TestCase):
             status, _, _ = self.get(path)
             self.assertEqual(status, 404, path)
 
+    def test_range_into_building_transcode_waits_for_cache(self):
+        # v1.3.2 (Andrew, Dec 31, 2026): This Is Love (FLAC,
+        # first play) showed 0:40 of 3:20 and stall recovery
+        # restarted it -- the live pipe ignores Range. A
+        # mid-song Range into a still-building transcode must
+        # wait for the cache file and answer exactly.
+        self.assertIn(".flac", server.WARM_TRANSCODE_EXTS)
+        self.assertIn(".wav", server.WARM_TRANSCODE_EXTS)
+        src = os.path.join(self.tmp, "This Is Love.flac")
+        with open(src, "wb") as fh:
+            fh.write(b"flac-bytes")
+        track = {"id": "testflac00000001", "path": src,
+                 "ext": ".flac", "duration": 200.5}
+        old_dir = server.TRANSCODE_CACHE_DIR
+        old_build = server.build_transcode
+        server.TRANSCODE_CACHE_DIR = os.path.join(self.tmp, "tcache2")
+        os.makedirs(server.TRANSCODE_CACHE_DIR, exist_ok=True)
+        def slow_build(tr, dest, bitrate="192k"):
+            import time as _t
+            _t.sleep(0.3)
+            with open(dest, "wb") as fh:
+                fh.write(b"\xff\xfb" + b"\x02" * 9998)
+            return True
+        server.build_transcode = slow_build
+        server.TRACKS[track["id"]] = track
+        try:
+            status, headers, body = self.get(
+                f"/api/stream/{track['id']}",
+                {"Range": "bytes=100-199"})
+            self.assertEqual(status, 206)
+            self.assertEqual(len(body), 100)
+            self.assertEqual(headers["Content-Range"],
+                             "bytes 100-199/10000")
+            self.assertEqual(headers["Accept-Ranges"], "bytes")
+        finally:
+            del server.TRACKS[track["id"]]
+            server.TRANSCODE_CACHE_DIR = old_dir
+            server.build_transcode = old_build
+
+    def test_library_duration_wins_over_pipe_estimate(self):
+        # v1.3.2: player/seek/Media Session duration comes from
+        # knownDuration(); the library wins when the element
+        # under-reports (pipe buffered-so-far), stall recovery
+        # and scrub reload at the spot instead of clamping.
+        with open(os.path.join(server.PUBLIC, "index.html"),
+                  encoding="utf-8") as fh:
+            html = fh.read()
+        self.assertIn("el < lib * 0.9", html)
+        self.assertIn("function reloadAt(pos)", html)
+        self.assertIn("reloadAt(pos);", html)
+        self.assertIn("reloadAt(target);", html)
+        self.assertIn("commitSeek(e.seekTime)", html)
+        self.assertNotIn(
+            "if (pos > 1 && isFinite(audio.duration)) "
+            "audio.currentTime=pos;", html)
+
     def test_index_page(self):
         status, headers, body = self.get("/")
         self.assertEqual(status, 200)
