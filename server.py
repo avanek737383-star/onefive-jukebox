@@ -507,6 +507,27 @@ DISPLAY_OVERRIDES = {
         {"title": "Angry Chair (MTV Unplugged)",
          "artist": "Alice in Chains", "album": "MTV Unplugged",
          "album_artist": "Alice in Chains"},
+    # All Your Life (Andrew, Dec 31, 2026): the PVIII - S root
+    # copy showed the missing-art placeholder. Its title tag
+    # reads "Love All Your Life" -- the lyric, not the song
+    # name -- with no album or cover, so exact artist+title
+    # art lookup could never match and the miss was negative-
+    # cached under the wrong title. It is "All Your Life",
+    # track 4 of The Band Perry's self-titled debut (2010),
+    # 3:52: the nested Heyboer copy of the same filename is
+    # tagged with that title (album tag a love-songs
+    # compilation, embedded cover a gradient placeholder, real
+    # debut cover already fetched), and the root copy's
+    # provenance comment names that same Heyboer source path.
+    # Both copies share this (folder, filename) key, so both
+    # display the canonical title/album; the corrected key
+    # also leaves the wrong-title negative cache behind and
+    # the enrichment pass fetches the debut cover. Files
+    # untouched.
+    ("PVIII - S", "04 Love All Your Life.m4a"):
+        {"title": "All Your Life", "artist": "The Band Perry",
+         "album": "The Band Perry",
+         "album_artist": "The Band Perry", "year": "2010"},
 }
 
 

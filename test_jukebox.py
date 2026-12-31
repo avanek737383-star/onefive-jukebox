@@ -509,9 +509,14 @@ class JukeboxTest(unittest.TestCase):
              "replace_art": True})
         self.assertEqual(out["album"], "Awake")
         self.assertIn(out["art_v"], ("c1", "c2"))
+        # embedded_art: an ordinary album wearing its own
+        # embedded cover needs no cache-buster, whatever the
+        # live .art-cache happens to hold for it (the fetched
+        # Believer cover landing there flipped this to c2).
         out = server.public_track(
             {"artist": "Kutless", "album": "Believer",
-             "album_artist": ""})
+             "album_artist": "", "art": True,
+             "embedded_art": True})
         self.assertEqual(out["album"], "Believer")
         self.assertEqual(out["art_v"], "")
         # A compilation sleeve never donates art; a canonical-
@@ -2297,6 +2302,40 @@ process.exit(fail);
             server.apply_borrowed_art([donor, recip]), 1)
         self.assertTrue(recip["art"])
         self.assertEqual(recip["art_from"], "donor")
+
+    def test_all_your_life_dec31(self):
+        # Andrew Dec 31, 2026: "Love All Your Life" by The Band
+        # Perry showed no art. The lyric-derived title tag (no
+        # album, no cover) could never exact-match art lookup
+        # and the miss was negative-cached under that title.
+        # The song is "All Your Life", 3:52, track 4 of the
+        # self-titled debut (2010); the nested Heyboer copy of
+        # the same filename is tagged with the right title.
+        o = server.DISPLAY_OVERRIDES[
+            ("PVIII - S", "04 Love All Your Life.m4a")]
+        self.assertEqual(o["title"], "All Your Life")
+        self.assertEqual(o["artist"], "The Band Perry")
+        self.assertEqual(o["album"], "The Band Perry")
+        self.assertEqual(o["year"], "2010")
+        # The corrected identity re-keys enriched art off the
+        # wrong-title song key that holds the negative cache,
+        # so enrichment retries instead of serving the miss.
+        wrong = {"artist": "The Band Perry", "album": "",
+                 "title": "Love All Your Life",
+                 "duration": 231.9, "folder": "PVIII - S"}
+        fixed = dict(wrong, title=o["title"], album=o["album"],
+                     album_artist=o["album_artist"])
+        self.assertNotEqual(server.enriched_art_path(wrong),
+                            server.enriched_art_path(fixed))
+        # A pre-fix cached index entry must re-read so the
+        # override lands without waiting for the file to change.
+        track = {"folder": "PVIII - S",
+                 "filename": "04 Love All Your Life.m4a",
+                 "mtime": 1, "size": 2}
+        stale = {"mtime": 1, "size": 2, "meta": {
+            "title": "Love All Your Life",
+            "artist": "The Band Perry", "v": 8}}
+        self.assertFalse(server.cache_usable(stale, track))
 
 
 class StableScrubTest(unittest.TestCase):

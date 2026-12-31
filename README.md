@@ -11,6 +11,22 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- All Your Life art (v1.3.8, Dec 31, 2026): "Love All Your
+  Life" by The Band Perry showed the missing-art placeholder.
+  That title is the lyric, not the song: the track is "All
+  Your Life" (3:52, track 4 of the self-titled 2010 debut),
+  and the root copy's wrong title tag plus empty album made
+  exact artist+title art lookup unmatchable -- the miss was
+  even negative-cached under the wrong name. The nested
+  Heyboer copy of the same filename carries the right title
+  (its embedded cover is a gradient placeholder; the real
+  debut cover was already fetched for it), and the root
+  copy's provenance comment names that Heyboer source. A
+  display override now names the canonical title/album/year
+  for both copies, which re-keys art lookup off the poisoned
+  negative cache so the debut cover is fetched and served.
+  Files untouched, as ever.
+
 - Angels Among Us art + Angry Chair pair (v1.3.7, Dec 31,
   2026): the PVIII - S "Angels Among Us" nested under Randy
   Travis/Unknown Album showed the missing-art placeholder --
