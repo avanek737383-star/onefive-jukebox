@@ -394,6 +394,16 @@
   #toast.show { opacity:1; visibility:visible;
     transform:translate(-50%,0) scale(1);
     transition:opacity .45s ease, transform .45s ease, visibility 0s; }
+  /* Folder picker open (v1.3.6, Andrew Dec 31, 2026): the toast
+     pill painted across the open folder menu, hiding shelves --
+     toast is fixed z-index 60 while the menu lives inside the
+     sticky topbar's stacking context (z-index 20), so no z-index
+     on the menu itself can win. While the picker is open the
+     toast and next-load pills stay hidden; toast() queues the
+     message and closeFolderMenu() re-shows it. */
+  body.folder-open #toast, body.folder-open #nextLoad {
+    opacity:0 !important; visibility:hidden !important;
+    pointer-events:none; }
   /* Next-song loading (v1.2.26, Andrew Dec 16, 2026): tapping a
      song loads it in the background while the current one keeps
      playing; this pill shows the real percent, and at 100% it
@@ -745,7 +755,13 @@ const fmt = s => (!isFinite(s) || s == null) ? '–:––'
 // out (CSS owns both directions). Rapid presses just swap the text and
 // restart the timer while it stays up, and a press mid-fade-out
 // reverses the fade smoothly instead of snapping.
-function toast(msg, ms){ const t=$('toast'); t.textContent=msg;
+let pendingToast = null;
+function toast(msg, ms){
+  // Picker open: queue instead of painting over the shelves
+  // (v1.3.6); closeFolderMenu() flushes the latest one.
+  const menu = $('folderMenu');
+  if (menu && !menu.hidden){ pendingToast = {msg, ms}; return; }
+  const t=$('toast'); t.textContent=msg;
   t.classList.add('show'); clearTimeout(t._h);
   t._h=setTimeout(()=>t.classList.remove('show'), ms || 2200); }
 // Pressed-under-finger feedback for iOS, where :active alone can lag
@@ -833,11 +849,22 @@ function renderFolderMenu(){
 function closeFolderMenu(){
   $('folderMenu').hidden = true;
   $('folderBtn').setAttribute('aria-expanded', 'false');
+  document.body.classList.remove('folder-open');
+  // Flush a toast queued while the picker was open (v1.3.6).
+  if (pendingToast){ const p = pendingToast; pendingToast = null;
+    toast(p.msg, p.ms); }
 }
 $('folderBtn').onclick = ()=>{
   const menu = $('folderMenu');
   if (menu.hidden){ renderFolderMenu(); menu.hidden = false;
     $('folderBtn').setAttribute('aria-expanded', 'true');
+    document.body.classList.add('folder-open');
+    // Tuck a showing toast away so it never overlays the picker;
+    // it comes back when the picker closes (v1.3.6).
+    const t = $('toast');
+    if (t.classList.contains('show')){
+      pendingToast = {msg: t.textContent};
+      clearTimeout(t._h); t.classList.remove('show'); }
     const cur = menu.querySelector('.folderItem.current');
     if (cur) cur.scrollIntoView({block:'nearest'});
   } else closeFolderMenu();

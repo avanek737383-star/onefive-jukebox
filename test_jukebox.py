@@ -2488,5 +2488,49 @@ console.log('ok');
             self.assertIn("ok", proc.stdout)
 
 
+class ToastFolderPickerTests(unittest.TestCase):
+    """v1.3.6: toast must not overlay the open folder picker."""
+
+    def test_toast_suppressed_and_queued_while_picker_open(self):
+        html = (pathlib.Path(__file__).parent
+                / "public/index.html").read_text(encoding="utf-8")
+        # CSS suppression while picker open (toast + next-load).
+        self.assertIn("body.folder-open #toast", html)
+        self.assertIn("body.folder-open #nextLoad", html)
+        # toast() queues instead of showing over the shelves.
+        self.assertIn("pendingToast = {msg, ms}", html)
+        # Opening tucks a showing toast away; closing flushes it.
+        self.assertIn("document.body.classList.add('folder-open')",
+                      html)
+        self.assertIn("document.body.classList.remove('folder-open')",
+                      html)
+        self.assertIn("toast(p.msg, p.ms)", html)
+        # Execute the queue/flush shape in Node.
+        import shutil as _shutil, subprocess as _sp
+        node = _shutil.which("node")
+        if node:
+            script = """
+let menuHidden=true, pendingToast=null, shown=[];
+function toast(msg, ms){
+  if (!menuHidden){ pendingToast={msg,ms}; return; }
+  shown.push(msg);
+}
+function closeFolderMenu(){ menuHidden=true;
+  if (pendingToast){ const p=pendingToast; pendingToast=null;
+    toast(p.msg,p.ms); } }
+toast('Ready where you left off at 1:08');
+menuHidden=false;                       // picker opens
+toast('Shuffle On');                    // queued, not shown
+if (shown.length!==1) throw new Error('toast over picker');
+closeFolderMenu();                      // flushes queued toast
+if (shown[1]!=='Shuffle On') throw new Error('queue not flushed');
+console.log('ok');
+"""
+            proc = _sp.run([node, "-e", script],
+                           capture_output=True, text=True, timeout=30)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("ok", proc.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

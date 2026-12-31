@@ -11,6 +11,16 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Toast never overlays the folder picker (v1.3.6, Dec 31,
+  2026): the "Ready where you left off" pill painted across
+  the open folder menu, hiding shelves. The toast is fixed at
+  z-index 60 while the menu lives inside the sticky topbar's
+  stacking context (z-index 20), so raising the menu alone
+  cannot win. While the picker is open, toasts queue instead
+  of showing, opening the picker tucks a showing toast away,
+  and closing it re-shows the queued message. The next-load
+  pill is suppressed the same way.
+
 - Tap play actually plays (v1.3.5, Dec 31, 2026): after
   skipping forward twice Andrew got "Tap play to start" and
   tapping Play never worked. The document pointerdown
