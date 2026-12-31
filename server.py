@@ -528,6 +528,26 @@ DISPLAY_OVERRIDES = {
         {"title": "All Your Life", "artist": "The Band Perry",
          "album": "The Band Perry",
          "album_artist": "The Band Perry", "year": "2010"},
+    # Prince Ali (Andrew, Dec 31, 2026): showed no art, and a
+    # second copy ("Aladin -  Prince Ali", Disney/Unknown Album)
+    # was decoded-audio identical to this root copy, so the
+    # duplicate was quarantined on ONEFIVE+ONETB and this
+    # correctly-named copy kept. Its embedded cover is the
+    # 700x700 gradient placeholder (suppressed) and the
+    # "[Disney]" artist tag could never exact-match art
+    # lookup, so display it cleanly and serve the Aladdin
+    # soundtrack sleeve from CURATED_ART_OVERRIDES below.
+    # File untouched. (Same day, Ain't No Other Man: three
+    # copies of one recording -- root 260k AAC with the Back
+    # to Basics cover, a nested AAC decoded-identical to it,
+    # and a 128k MP3 "radio edit" of the same recording whose
+    # placeholder cover showed as missing art. Root kept,
+    # both duplicates quarantined on ONEFIVE+ONETB.)
+    ("PVIII - S", "Disney - Aladdin - Prince Ali.mp3"):
+        {"title": "Prince Ali (Instrumental)",
+         "artist": "Disney",
+         "album": "Disney\u2019s Karaoke Series: Aladdin",
+         "album_artist": "Disney"},
 }
 
 
@@ -667,6 +687,12 @@ CURATED_ART_OVERRIDES = {
     # embedded art; the audio file is untouched.
     "T.I. ft Rihanna - Live Your Life.mp3":
         "ultra-dance-10-clothed-blurred.jpg",
+    # Prince Ali (Andrew, Dec 31, 2026): embedded cover is the
+    # gradient placeholder and "[Disney]" never matches art
+    # lookup; serve the Aladdin soundtrack sleeve. Keyed by
+    # exact filename so other Disney tracks keep their own.
+    "Disney - Aladdin - Prince Ali.mp3":
+        "aladdin-soundtrack.jpg",
 }
 # Pattern-keyed curated covers, for soundtracks Andrew supplied
 # art for before the audio landed (Go Vacation box art, Dec 16,
@@ -732,7 +758,7 @@ CURATED_ART_PATTERNS = [
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "26"
+CURATED_ART_VERSION = "27"
 
 
 def curated_art_path(track):

@@ -2355,7 +2355,7 @@ process.exit(fail);
         self.assertTrue(os.path.isfile(path))
         with open(path, "rb") as fh:
             self.assertEqual(fh.read(2), b"\xff\xd8")
-        self.assertEqual(server.CURATED_ART_VERSION, "26")
+        self.assertEqual(server.CURATED_ART_VERSION, "27")
 
 
 class StableScrubTest(unittest.TestCase):
@@ -2620,6 +2620,29 @@ console.log('ok');
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertIn("ok", proc.stdout)
 
+
+class PrinceAliArtTests(unittest.TestCase):
+    """v1.3.11: Prince Ali art + duplicate cleanup (Dec 31)."""
+
+    def test_prince_ali_curated_cover_dec31(self):
+        o = server.DISPLAY_OVERRIDES[
+            ("PVIII - S", "Disney - Aladdin - Prince Ali.mp3")]
+        self.assertEqual(o["title"], "Prince Ali (Instrumental)")
+        self.assertEqual(o["artist"], "Disney")
+        track = {"filename": "Disney - Aladdin - Prince Ali.mp3",
+                 "title": o["title"], "album": o["album"]}
+        path = server.curated_art_path(track)
+        self.assertTrue(path and path.endswith(
+            "aladdin-soundtrack.jpg"))
+        pub = server.public_track(
+            {"id": "prince1", "title": o["title"],
+             "artist": "Disney", "album": o["album"],
+             "folder": "PVIII - S",
+             "filename": track["filename"], "art": False,
+             "embedded_art": True, "placeholder_art": True})
+        self.assertTrue(pub["art"])
+        self.assertEqual(pub["art_v"],
+                         "curated" + server.CURATED_ART_VERSION)
 
 
 if __name__ == "__main__":
