@@ -567,6 +567,17 @@ DISPLAY_OVERRIDES = {
          "artist": "Jordin Sparks",
          "album": "American Idol Season 6",
          "album_artist": "Jordin Sparks", "year": "2007"},
+    # Baby Girl (Andrew, Dec 31, 2026): showed no year and a
+    # generic "I'm A Single Mom" sleeve. The LimeWire rip is
+    # tagged album "Premium Quality Tunes" with no year, so
+    # lookup dressed it in a compilation cover. It is
+    # Sugarland's debut single from Twice the Speed of Life
+    # (2004); display that and serve the real sleeve from
+    # CURATED_ART_OVERRIDES below. File untouched.
+    ("PVIII - S", "Sugarland - Baby Girl.mp3"):
+        {"title": "Baby Girl", "artist": "Sugarland",
+         "album": "Twice the Speed of Life",
+         "album_artist": "Sugarland", "year": "2004"},
 }
 
 
@@ -718,6 +729,11 @@ CURATED_ART_OVERRIDES = {
     # library\u2019s own "One Step At A Time" embedded cover).
     "Jordin Sparks - Heartbreaker.mp3":
         "jordin-sparks-debut.jpg",
+    # Baby Girl (Andrew, Dec 31, 2026): embedded/fetched art
+    # was a generic single-mom compilation sleeve; serve the
+    # Twice the Speed of Life cover.
+    "Sugarland - Baby Girl.mp3":
+        "twice-the-speed-of-life.jpg",
 }
 # Pattern-keyed curated covers, for soundtracks Andrew supplied
 # art for before the audio landed (Go Vacation box art, Dec 16,
@@ -783,7 +799,7 @@ CURATED_ART_PATTERNS = [
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "28"
+CURATED_ART_VERSION = "29"
 
 
 def curated_art_path(track):

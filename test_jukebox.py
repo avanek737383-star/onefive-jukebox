@@ -2355,7 +2355,7 @@ process.exit(fail);
         self.assertTrue(os.path.isfile(path))
         with open(path, "rb") as fh:
             self.assertEqual(fh.read(2), b"\xff\xd8")
-        self.assertEqual(server.CURATED_ART_VERSION, "28")
+        self.assertEqual(server.CURATED_ART_VERSION, "29")
 
 
 class StableScrubTest(unittest.TestCase):
@@ -2665,6 +2665,30 @@ class HeartbreakerArtTests(unittest.TestCase):
              "folder": "PVIII - S",
              "filename": track["filename"], "art": False,
              "embedded_art": False, "placeholder_art": False})
+        self.assertTrue(pub["art"])
+        self.assertEqual(pub["art_v"],
+                         "curated" + server.CURATED_ART_VERSION)
+
+
+class BabyGirlArtTests(unittest.TestCase):
+    """v1.3.13: Baby Girl year + real cover (Dec 31)."""
+
+    def test_baby_girl_curated_cover_dec31(self):
+        o = server.DISPLAY_OVERRIDES[
+            ("PVIII - S", "Sugarland - Baby Girl.mp3")]
+        self.assertEqual(o["album"], "Twice the Speed of Life")
+        self.assertEqual(o["year"], "2004")
+        track = {"filename": "Sugarland - Baby Girl.mp3",
+                 "title": o["title"], "album": o["album"]}
+        path = server.curated_art_path(track)
+        self.assertTrue(path and path.endswith(
+            "twice-the-speed-of-life.jpg"))
+        pub = server.public_track(
+            {"id": "baby1", "title": o["title"],
+             "artist": "Sugarland", "album": o["album"],
+             "folder": "PVIII - S",
+             "filename": track["filename"], "art": True,
+             "embedded_art": True, "placeholder_art": False})
         self.assertTrue(pub["art"])
         self.assertEqual(pub["art_v"],
                          "curated" + server.CURATED_ART_VERSION)

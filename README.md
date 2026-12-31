@@ -11,6 +11,14 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Baby Girl year + cover (v1.3.13, Dec 31, 2026): Sugarland's
+  "Baby Girl" showed no year and a generic "I'm A Single Mom"
+  sleeve because the LimeWire rip is tagged album "Premium
+  Quality Tunes" with no year. It is their debut single from
+  Twice the Speed of Life (2004); it now displays that album
+  and year wearing the real sleeve as a curated cover. File
+  untouched.
+
 - Heartbreaker art + label (v1.3.12, Dec 31, 2026):
   "Heartbreaker" by Jordin Sparks showed the missing-art
   placeholder, and at 1:21 Andrew wondered if it was a
