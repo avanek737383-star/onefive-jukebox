@@ -11,6 +11,19 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Shuffle Previous means the song that actually played
+  (v1.3.3, Dec 31, 2026): Previous used to play queuePos-1,
+  whatever sat before the current song in the shelf list, so
+  on shuffle going back landed on a different song than the
+  one Andrew had just heard. A real play-history stack now
+  records every track change; Previous pops it (lock screen,
+  Watch, Maps remote and the in-page button all share it),
+  Next after a Previous walks the forward stack back instead
+  of rolling a new shuffle pick, and both stacks persist in
+  localStorage and the NUC resume state so Previous survives
+  iOS evicting the page. The >3s restart-first convention and
+  the shelf-order fallback with no history are unchanged.
+
 - Duration truth + stall recovery at the spot (v1.3.2, Dec 31,
   2026): This Is Love (Kutless FLAC, first play) showed 0:40
   instead of 3:20 and "Stream stalled — reconnecting"

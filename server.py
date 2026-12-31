@@ -3051,6 +3051,16 @@ class Handler(BaseHTTPRequestHandler):
                 if not track.get("id"):
                     return self.send_json({"error": "track.id required"}, 400)
                 queue = [str(x)[:64] for x in (d.get("queue") or [])][:500]
+                def _hist(v):
+                    out = []
+                    for x in (v or [])[-100:]:
+                        if isinstance(x, dict) and x.get("id"):
+                            out.append({k: x.get(k) for k in
+                                        ("id", "title", "artist", "album",
+                                         "filename", "folder", "duration",
+                                         "size", "mtime", "art", "art_v",
+                                         "year", "loop")})
+                    return out
                 def _num(v, default=0.0):
                     try:
                         return float(v)
@@ -3068,6 +3078,8 @@ class Handler(BaseHTTPRequestHandler):
                     "position": max(0.0, _num(d.get("position"))),
                     "duration": max(0.0, _num(d.get("duration"))),
                     "queue": queue,
+                    "history": _hist(d.get("history")),
+                    "forward": _hist(d.get("forward")),
                     "queue_pos": int(d.get("queue_pos") or 0),
                     "shuffle": bool(d.get("shuffle")),
                     "repeat": int(d.get("repeat") or 0),

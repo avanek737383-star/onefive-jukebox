@@ -75,6 +75,8 @@ class JukeboxTest(unittest.TestCase):
                 "playing": False, "want_playing": False,
                 "position": 754.5, "duration": 600,
                 "queue": ["abc123", "def456"], "queue_pos": 0,
+                "history": [{"id": "prev1", "title": "Before"}],
+                "forward": [{"id": "next1", "title": "After"}],
                 "shuffle": True, "repeat": 1}).encode()
             req = urllib.request.Request(
                 f"http://127.0.0.1:{self.port}/api/playback",
@@ -94,6 +96,9 @@ class JukeboxTest(unittest.TestCase):
             st = _json.loads(raw)["state"]
             self.assertEqual(st["position"], 754.5)
             self.assertEqual(st["queue"], ["abc123", "def456"])
+            # v1.3.3: actual play history persists for shuffle Previous.
+            self.assertEqual(st["history"][0]["id"], "prev1")
+            self.assertEqual(st["forward"][0]["id"], "next1")
             # Stale "playing" must not project position forward:
             # iOS killed the page mid-song, stored spot is truth.
             server._PLAYBACK["state"] = dict(
@@ -1090,6 +1095,15 @@ class JukeboxTest(unittest.TestCase):
         self.assertIn(b"tryPlay", body)
         self.assertIn(b"on('nexttrack'", body)
         self.assertIn(b"on('previoustrack'", body)
+        # v1.3.3 (Andrew Dec 31, 2026): shuffle Previous pops the
+        # actual play-history stack, never queuePos-1 shelf order;
+        # button, Media Session and remote command share it.
+        self.assertIn(b"let playHistory = [], playForward = []", body)
+        self.assertIn(b"function previousTrack()", body)
+        self.assertIn(b"const t = playHistory.pop()", body)
+        self.assertIn(b"previousTrack(); };", body)
+        self.assertNotIn(b"else playAt(queuePos-1)", body)
+        self.assertNotIn(b"else playAt(queuePos - 1)", body)
         # Watch controls (v1.2.20): iOS prefers the +-10s seek pair
         # over previous/next in compact controls when both are
         # registered, and can ignore handlers bound before the

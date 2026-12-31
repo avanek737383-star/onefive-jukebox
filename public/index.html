@@ -508,6 +508,33 @@ const $ = id => document.getElementById(id);
 const audio = $('audio');
 let folder = '', query = '', offset = 0, total = 0, favOnly = false;
 let queue = [], queuePos = -1, shuffle = false, repeat = 0; // 0 off 1 all 2 one
+// Actual play history (v1.3.3, Andrew Dec 31, 2026): on shuffle,
+// Previous used to play queuePos-1 -- whatever song happened to
+// sit before the current one in the shelf list, NOT the song
+// that actually played before it. playHistory is a stack of
+// track snapshots in the order they really played; Previous
+// pops it, Next after a Previous walks playForward back, and
+// only a fresh choice (tap / shuffle jump) clears forward.
+let playHistory = [], playForward = [], historyNav = null;
+function pushHistory(stack, t){
+  if (!t || !t.id) return;
+  if (stack.length && stack[stack.length-1].id === t.id) return;
+  stack.push(t); if (stack.length > 100) stack.shift();
+}
+function previousTrack(){
+  // Restart-first convention stays: >3s in, Previous rewinds.
+  if (audio.currentTime > 3){ audio.currentTime = 0;
+    if (wantPlaying) tryPlay(); return; }
+  while (playHistory.length &&
+         current && playHistory[playHistory.length-1].id === current.id)
+    playHistory.pop();
+  const t = playHistory.pop();
+  if (!t){ playAt(queuePos - 1); return; } // no history yet: shelf order
+  if (current) pushHistory(playForward, current);
+  historyNav = 'prev';
+  const at = queue.indexOf(t.id); if (at >= 0) queuePos = at;
+  playTrack(trackCache.get(t.id) || t);
+}
 // Search autoplay (v1.2.13, Andrew Dec 15: "doesn't auto play from
 // the search results like Spotify"): the queue is a SNAPSHOT of the
 // exact list on screen when a track was tapped (listCtx, carried by
@@ -592,6 +619,7 @@ function savePlaybackState(force){
       time: resumeSeekPending() ? pendingResumeSeek.time
             : (audio.currentTime || 0),
       wantPlaying, shuffle, repeat,
+      history: playHistory.slice(-100), forward: playForward.slice(-100),
       savedAt: now }));
   } catch(e){}
 }
@@ -613,6 +641,7 @@ async function restorePlayback(){
       saved = {track: srv.track, queue: srv.queue,
                queuePos: srv.queue_pos, time: srv.position || 0,
                shuffle: srv.shuffle, repeat: srv.repeat,
+               history: srv.history, forward: srv.forward,
                savedAt: (srv.updated_at || 0) * 1000};
     }
   } catch(e){}
@@ -627,6 +656,12 @@ async function restorePlayback(){
     const at = queue.indexOf(t.id);
     if (at >= 0) queuePos = at; else { queue.unshift(t.id); queuePos = 0; } }
   shuffle = !!saved.shuffle; repeat = saved.repeat || 0;
+  playHistory = Array.isArray(saved.history)
+    ? saved.history.filter(x=>x && x.id && x.id !== t.id).slice(-100) : [];
+  playForward = Array.isArray(saved.forward)
+    ? saved.forward.filter(x=>x && x.id && x.id !== t.id).slice(-100) : [];
+  playHistory.forEach(x=>rememberTrack(x));
+  playForward.forEach(x=>rememberTrack(x));
   $('shuffleBtn').classList.toggle('on', shuffle);
   $('shuffleBtn').setAttribute('aria-pressed', String(shuffle));
   $('repeatBtn').classList.toggle('on', repeat > 0);
@@ -1233,7 +1268,10 @@ function prepareUpcoming(){
   clearUpcoming();
   if (!queue.length || queuePos < 0 || repeat === 2) return;
   let pos;
-  if (shuffle){ if (queue.length < 2){
+  const fwd = playForward.length ? playForward[playForward.length-1] : null;
+  if (fwd && fwd.id !== (current && current.id) &&
+      queue.indexOf(fwd.id) >= 0) pos = queue.indexOf(fwd.id);
+  else if (shuffle){ if (queue.length < 2){
       if (!queueWraps()) return;
       pos = queuePos; // one-song queue: upcoming is itself, looping
     } else
@@ -1595,6 +1633,15 @@ function playTrack(t, keepErrorStreak){
   if (pendingLoad && pendingLoad.id === t.id) cancelPendingLoad(true);
   const sameTrack = current && current.id === t.id;
   const wasPaused = audio.paused, hadCurrent = !!current;
+  // History stack (v1.3.3): every real track change records the
+  // outgoing song, except Previous/forward navigation which
+  // manages the stacks itself in previousTrack()/next().
+  if (hadCurrent && !sameTrack && !historyNav){
+    pushHistory(playHistory, current); playForward = [];
+  } else if (hadCurrent && !sameTrack && historyNav === 'next'){
+    pushHistory(playHistory, current);
+  }
+  historyNav = null;
   const fromBlob = blobCache.has(blobKey(t));
   startingTrackId = t.id;
   pendingResumeSeek = null; // a fresh track choice wins
@@ -1652,6 +1699,15 @@ function next(auto){
       && !queueWraps()){
     markExplicitPause(); setPlaybackState('none');
     $('playBtn').textContent='▶'; return; }
+  // Went Previous, then Next: return to the song you came from
+  // (v1.3.3), don't roll a new shuffle pick.
+  while (playForward.length && current &&
+         playForward[playForward.length-1].id === current.id)
+    playForward.pop();
+  if (playForward.length){
+    const t = playForward.pop(); historyNav = 'next';
+    const at = queue.indexOf(t.id); if (at >= 0) queuePos = at;
+    playTrack(trackCache.get(t.id) || t); return; }
   // Synchronous advance into the preloaded track: no fetch between
   // 'ended' and play(), which is what iOS background playback needs.
   if (upcomingTrack && upcomingPos !== null){
@@ -1666,9 +1722,7 @@ $('nextBtn').onclick=()=>{ cancelPendingLoad();
   next(false); };
 $('prevBtn').onclick=()=>{ cancelPendingLoad();
   if (queue.length) toast('Previous Song', 1400);
-  if (audio.currentTime>3){ audio.currentTime=0;
-    if (wantPlaying) tryPlay(); }
-  else playAt(queuePos-1); };
+  previousTrack(); };
 function togglePlay(){
   if (!current){ shufflePlay(); return; }
   if (audio.paused){ wantPlaying=true; pendingPlay=false; playRetries=0;
@@ -2155,9 +2209,7 @@ function bindMediaSession(){
   on('pause', ()=>{ markExplicitPause(); audio.pause(); });
   on('stop', ()=>{ markExplicitPause(); audio.pause(); });
   on('nexttrack', ()=>{ wantPlaying=true; next(false); });
-  on('previoustrack', ()=>{ wantPlaying=true;
-    if (audio.currentTime > 3){ audio.currentTime=0; tryPlay(true); }
-    else playAt(queuePos-1); });
+  on('previoustrack', ()=>{ wantPlaying=true; previousTrack(); });
   on('seekto', e=>{ if (e.seekTime != null){
     commitSeek(e.seekTime); } });
   on('seekbackward', null);
@@ -2198,6 +2250,7 @@ function reportPlayback(force){
                 : (audio.currentTime || 0),
       duration: knownDuration() || current.duration || 0,
       queue: queue.slice(0,500), queue_pos: queuePos,
+      history: playHistory.slice(-100), forward: playForward.slice(-100),
       shuffle, repeat})}).catch(()=>{});
 }
 setInterval(() => reportPlayback(false), 2000);
@@ -2220,9 +2273,7 @@ async function pollPlaybackCommands(){
       else if (c.action === 'pause' && !audio.paused) togglePlay();
       else if (c.action === 'next'){ cancelPendingLoad(); next(false); }
       else if (c.action === 'prev'){ cancelPendingLoad();
-        if (audio.currentTime > 3){ audio.currentTime = 0;
-          if (wantPlaying) tryPlay(); }
-        else playAt(queuePos - 1); }
+        previousTrack(); }
     }
     if ((d.commands || []).length) setTimeout(reportPlayback, 400);
   } catch(e){}
