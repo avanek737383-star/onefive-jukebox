@@ -11,6 +11,19 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Heartbreaker art + label (v1.3.12, Dec 31, 2026):
+  "Heartbreaker" by Jordin Sparks showed the missing-art
+  placeholder, and at 1:21 Andrew wondered if it was a
+  snippet. It is not a truncated studio song -- no studio
+  release exists (no catalog match, not on any of her
+  albums). It is her American Idol season 6 Top 16
+  performance of Pat Benatar\u2019s "Heartbreaker" (Mar 7,
+  2007) ripped from the broadcast, and 1:21 is the full
+  TV-performance length, decaying naturally at the end.
+  No other copy lives on ONEFIVE/ONETB. It now displays
+  as "Heartbreaker (American Idol Live)" wearing her
+  debut-album sleeve as a curated cover. File untouched.
+
 - Ultra Dance 10 cover blur (v1.3.9, Dec 31, 2026): the
   embedded sleeve on "Live Your Life" (T.I. featuring
   Rihanna) is the Ultra Dance 10 cover, a woman in a bikini

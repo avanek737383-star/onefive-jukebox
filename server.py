@@ -548,6 +548,25 @@ DISPLAY_OVERRIDES = {
          "artist": "Disney",
          "album": "Disney\u2019s Karaoke Series: Aladdin",
          "album_artist": "Disney"},
+    # Heartbreaker (Andrew, Dec 31, 2026): showed no art, and
+    # at 1:21 it looked like a snippet. It is not a truncated
+    # studio song -- there is no studio release to find (no
+    # iTunes match, not on any Jordin Sparks album). This is
+    # her American Idol season 6 Top 16 performance of Pat
+    # Benatar\u2019s "Heartbreaker" (Mar 7, 2007), ripped from
+    # the broadcast (album tag "aiByRequestDotCom", LimeWire
+    # provenance), and 1:21 is the full TV-performance length:
+    # it starts at full level and decays naturally over the
+    # last two seconds rather than cutting off mid-phrase.
+    # No full-length studio version exists elsewhere in the
+    # library (ONEFIVE/ONETB hold only this copy). Label it
+    # for what it is and serve her debut-album sleeve from
+    # CURATED_ART_OVERRIDES below. File untouched.
+    ("PVIII - S", "Jordin Sparks - Heartbreaker.mp3"):
+        {"title": "Heartbreaker (American Idol Live)",
+         "artist": "Jordin Sparks",
+         "album": "American Idol Season 6",
+         "album_artist": "Jordin Sparks", "year": "2007"},
 }
 
 
@@ -693,6 +712,12 @@ CURATED_ART_OVERRIDES = {
     # exact filename so other Disney tracks keep their own.
     "Disney - Aladdin - Prince Ali.mp3":
         "aladdin-soundtrack.jpg",
+    # Heartbreaker (Andrew, Dec 31, 2026): the Idol broadcast
+    # rip has no embedded art and no catalog match to fetch;
+    # serve the self-titled debut sleeve (taken from the
+    # library\u2019s own "One Step At A Time" embedded cover).
+    "Jordin Sparks - Heartbreaker.mp3":
+        "jordin-sparks-debut.jpg",
 }
 # Pattern-keyed curated covers, for soundtracks Andrew supplied
 # art for before the audio landed (Go Vacation box art, Dec 16,
@@ -758,7 +783,7 @@ CURATED_ART_PATTERNS = [
 ]
 # Bumped when a curated cover changes, so browsers drop the
 # day-long art cache (same trick as AI_COVER_VERSION).
-CURATED_ART_VERSION = "27"
+CURATED_ART_VERSION = "28"
 
 
 def curated_art_path(track):

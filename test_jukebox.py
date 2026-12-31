@@ -2355,7 +2355,7 @@ process.exit(fail);
         self.assertTrue(os.path.isfile(path))
         with open(path, "rb") as fh:
             self.assertEqual(fh.read(2), b"\xff\xd8")
-        self.assertEqual(server.CURATED_ART_VERSION, "27")
+        self.assertEqual(server.CURATED_ART_VERSION, "28")
 
 
 class StableScrubTest(unittest.TestCase):
@@ -2640,6 +2640,31 @@ class PrinceAliArtTests(unittest.TestCase):
              "folder": "PVIII - S",
              "filename": track["filename"], "art": False,
              "embedded_art": True, "placeholder_art": True})
+        self.assertTrue(pub["art"])
+        self.assertEqual(pub["art_v"],
+                         "curated" + server.CURATED_ART_VERSION)
+
+
+class HeartbreakerArtTests(unittest.TestCase):
+    """v1.3.12: Heartbreaker Idol art + label (Dec 31)."""
+
+    def test_heartbreaker_curated_cover_dec31(self):
+        o = server.DISPLAY_OVERRIDES[
+            ("PVIII - S", "Jordin Sparks - Heartbreaker.mp3")]
+        self.assertEqual(o["title"],
+                         "Heartbreaker (American Idol Live)")
+        self.assertEqual(o["album"], "American Idol Season 6")
+        track = {"filename": "Jordin Sparks - Heartbreaker.mp3",
+                 "title": o["title"], "album": o["album"]}
+        path = server.curated_art_path(track)
+        self.assertTrue(path and path.endswith(
+            "jordin-sparks-debut.jpg"))
+        pub = server.public_track(
+            {"id": "heart1", "title": o["title"],
+             "artist": "Jordin Sparks", "album": o["album"],
+             "folder": "PVIII - S",
+             "filename": track["filename"], "art": False,
+             "embedded_art": False, "placeholder_art": False})
         self.assertTrue(pub["art"])
         self.assertEqual(pub["art_v"],
                          "curated" + server.CURATED_ART_VERSION)
