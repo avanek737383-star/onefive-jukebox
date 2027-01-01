@@ -11,6 +11,19 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Glee Cast to GGP (v1.3.17, Jan 1, 2027): Andrew asked
+  for all Glee Cast music in PVIII - S to move to GGP. A
+  tag scan of both drives found exactly one such track,
+  "Run the World (Girls)" (Glee: The Music, Volume 7),
+  buried as "08 Track 08 1.m4a" under TRNSFR/heyboer;
+  the 12-track Glee Christmas album already lives in
+  Christmas Mix III and stayed. The track moved on both
+  ONEFIVE and ONETB to GGPS III/GGP - Songz as
+  "Glee Cast - Run the World (Girls).m4a", SHA-256
+  verified identical, with a legacy-path id mapping so
+  favorites/recent survive. PVIII - S 1380 -> 1379,
+  GGPS III 205 -> 206.
+
 - Fullscreen exit X mirrors Awake (v1.3.16, Jan 1, 2027):
   Andrew's screenshot showed the expanded player's dark 52px
   X overlapping the Smash cover, lower and bigger than Aero's

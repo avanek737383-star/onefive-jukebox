@@ -167,6 +167,12 @@ class JukeboxTest(unittest.TestCase):
         self.assertNotEqual(
             server.track_id("GGPS III/song.mp3"),
             server.track_id("Christmas Mix III/song.mp3"))
+        # Jan 1, 2027: Glee Cast moved PVIII - S -> GGP.
+        self.assertEqual(
+            server.track_id(
+                "GGPS III/GGP - Songz/"
+                "Glee Cast - Run the World (Girls).m4a"),
+            "da8384778e8d9891")
         self.assertEqual(
             server.track_id("GGPS III/GGP - Songz/02 409.mp3"),
             server.track_id(

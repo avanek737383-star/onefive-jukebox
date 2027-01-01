@@ -1112,6 +1112,17 @@ LEGACY_TRACK_RELS = {
             "super smash bros brawl plus super smash bros brawl "
             "project m ost",
             "R16 - Wii Sports - Title Theme.mp3"),
+    # Glee Cast "Run the World (Girls)" moved Jan 1, 2027 from
+    # PVIII - S (the only Glee Cast track there; the Christmas
+    # album lives in Christmas Mix III) into GGP at Andrew's
+    # word, renamed from "08 Track 08 1.m4a". Hash the old
+    # PVII - S path so favorites/recent/index cache survive.
+    os.path.join("GGPS III", "GGP - Songz",
+                 "Glee Cast - Run the World (Girls).m4a"):
+        os.path.join(
+            "PVII - S", "TRNSFR", "New", "heyboer music lib",
+            "Unknown Artist", "Unknown Album",
+            "08 Track 08 1.m4a"),
 }
 
 
