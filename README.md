@@ -11,6 +11,13 @@ meaningful shelves (Study Music, Purchased Songs, VGM, Workout…).
 
 ## How it works
 
+- Fullscreen exit X mirrors Awake (v1.3.16, Jan 1, 2027):
+  Andrew's screenshot showed the expanded player's dark 52px
+  X overlapping the Smash cover, lower and bigger than Aero's
+  Awake sun. The X is now the same 44px glass circle as Awake,
+  on the same row, mirrored to the upper-left (40px at the
+  landscape Awake spot when rotated).
+
 - Never Say Never year + album (v1.3.15, Dec 31, 2026):
   The Fray's "Never Say Never" showed no year and album
   "Chillseeker" because the LimeWire rip is tagged with

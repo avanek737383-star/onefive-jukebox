@@ -2486,8 +2486,12 @@ class StableScrubTest(unittest.TestCase):
         # Fullscreen close: upper-left, always visible.
         self.assertIn("body.fullplayer #fsBtn { position:absolute;",
                       html)
-        fs = html.split("body.fullplayer #fsBtn {", 1)[1][:400]
+        fs = html.split("body.fullplayer #fsBtn {", 1)[1][:700]
         self.assertIn("left:12px", fs)
+        # Jan 1 2027: mirror Aero Awake -- same row/size/shape.
+        self.assertIn("top:28px", fs)
+        self.assertIn("width:44px; height:44px", fs)
+        self.assertIn("border-radius:50%", fs)
         self.assertNotIn("right:12px", fs)
         self.assertIn("visibility:visible", fs)
         self.assertIn("z-index:70", fs)
